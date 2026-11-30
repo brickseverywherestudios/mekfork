@@ -115,7 +115,7 @@ public sealed class FruP2DiamondDustScenario : IMultiplayerReplayable
 
     private void SpawnActors()
     {
-        usurper = world.SpawnEnemy(new EnemySpawnConfig(
+        usurper = world.SpawnOrAdoptEnemy(new EnemySpawnConfig(
             BNpcBaseId: BNpcBaseId.UsurperP2,
             NameId: BNpcNameId.Usurper,
             Level: Level,

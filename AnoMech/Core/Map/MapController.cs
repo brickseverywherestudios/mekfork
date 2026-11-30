@@ -216,6 +216,21 @@ public sealed class MapController
     // AddEffect.
     public void DirectorUpdate(uint category, uint arg1 = 0, uint arg2 = 0, uint arg3 = 0, uint arg4 = 0, uint arg5 = 0, uint arg6 = 0)
     {
+        if (BattleTalkMuted && category == BattleTalkCategory) return;
+        SendDirectorUpdate(category, arg1, arg2, arg3, arg4, arg5, arg6);
+    }
+
+    private const uint BattleTalkCategory = 0x80000027;
+
+    // Drops the battle talk scenarios send through DirectorUpdate, for a run that plays several
+    // scenarios back to back and speaks the fight's lines itself (BattleTalk). Reset at each run's start.
+    public bool BattleTalkMuted { get; set; }
+
+    // A boss's line in the battle talk box, voiced; entityId 0xE0000000 for a speaker not on the field.
+    public void BattleTalk(uint line, uint nameId, uint entityId) => SendDirectorUpdate(BattleTalkCategory, line, 0x2U, nameId, entityId, 0, 0);
+
+    private void SendDirectorUpdate(uint category, uint arg1, uint arg2, uint arg3, uint arg4, uint arg5, uint arg6)
+    {
         if (!InSim(nameof(DirectorUpdate))) return;
         if (!Natives.Director.ProcessDirectorUpdate(category, arg1, arg2, arg3, arg4, arg5, arg6)
             && TryReserveRetrySlot(pendingDirectorUpdates.Count, "DirectorUpdate"))

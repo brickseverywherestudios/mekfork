@@ -645,4 +645,5 @@ public static class FruActions
     public static readonly EnemyAction BlackHalo = Buster(ActionId.BlackHalo);
     public static readonly EnemyAction MemorysEnd = Raidwide(ActionId.MemorysEnd);
     public static readonly EnemyAction MornAfah = Raidwide(ActionId.MornAfah);
+    public static readonly EnemyAction HallowedRayHit = Raidwide(ActionId.HallowedRayHit);
 }

@@ -109,7 +109,7 @@ public sealed class FruP3ApocalypseScenario : IMultiplayerReplayable
 
     private void SpawnActors()
     {
-        oracle = world.SpawnEnemy(new EnemySpawnConfig(
+        oracle = world.SpawnOrAdoptEnemy(new EnemySpawnConfig(
             BNpcBaseId: BNpcBaseId.OracleP3,
             NameId: BNpcNameId.Oracle,
             Level: Level,

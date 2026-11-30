@@ -154,13 +154,14 @@ public sealed class ScenarioSession
         world.Failed += OnMechanicFailed;
         Plugin.Log.Info($"Game: {Scenario.Name} seed {seed}");
         world.ApplyParty(roster);
-        instance.ApplyPhase(phase);
+        instance.ApplyPhase(Scenario.StagePhase);
         Natives.Director.Commence();
         // zone.Run also creates the arena boundary PlacePlayer's out-of-arena check reads, so that
         // check no-ops for a peer.
         if (Mode != SessionMode.Peer)
         {
             // Log-and-rethrow, so the exception reaches our own log too.
+            world.Map.BattleTalkMuted = false;
             world.SimEvents.Listener = Scenario;
             world.SpawnHelperPool(zone.DutyInitData.HelperPool);
             try

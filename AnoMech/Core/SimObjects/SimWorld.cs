@@ -102,6 +102,20 @@ public sealed class SimWorld : ISimObject, IDisposable
         return enemy;
     }
 
+    // A boss a run may already have standing when this scenario starts, as one that plays several
+    // scenarios back to back does: that one, moved to the config's placement, or a new one. Only
+    // where and whether it can be targeted carry over from the config; it keeps how it looks.
+    public SimEnemy? SpawnOrAdoptEnemy(EnemySpawnConfig config)
+    {
+        var pool = children.Singleton<SimHelperPool>();
+        var standing = children.OfType<SimEnemy>()
+            .LastOrDefault(e => e.BNpcBaseId == config.BNpcBaseId && e.IsActive && !e.Dead && pool?.Holds(e) != true);
+        if (standing is null) return SpawnEnemy(config);
+        standing.SetPosition(config.Placement);
+        standing.SetTargetable(config.Targetable);
+        return standing;
+    }
+
     // The zone's helpers, spawned at the start of every run as retail spawns them at every pull's.
     internal void SpawnHelperPool(HelperPool pool)
     {
@@ -239,13 +253,14 @@ public sealed class SimWorld : ISimObject, IDisposable
         Party.EndRun();
     }
 
-    // Clears the field between two scenarios of one run, so the next spawns its own: every enemy,
-    // tether and event object goes; the helper pool, boundary, waymarks and music stay.
-    public void ClearActors()
+    // Clears the field between two scenarios of one run: every enemy but those `keep` holds, every
+    // tether and event object; the helper pool, boundary, waymarks and music stay.
+    public void ClearActors(Func<SimEnemy, bool>? keep = null)
     {
         var pool = children.Singleton<SimHelperPool>();
         foreach (var child in children.ToList())
-            if (child is SimTether or SimEventObject || child is SimEnemy enemy && pool?.Holds(enemy) != true)
+            if (child is SimTether or SimEventObject
+                || child is SimEnemy enemy && pool?.Holds(enemy) != true && keep?.Invoke(enemy) != true)
                 child.Despawn();
     }
 

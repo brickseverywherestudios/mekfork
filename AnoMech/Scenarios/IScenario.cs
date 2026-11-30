@@ -14,6 +14,10 @@ public interface IScenario : IWorldEventListener
     // Its phase — usually `=> TopZone.P5`.
     IPhase Phase { get; }
 
+    // The phase whose weather and arena the stage is set to before Run: for a scenario that can
+    // start partway into a fight, the one it starts in.
+    IPhase StagePhase => Phase;
+
     bool SupportsSolo => false;
 
     // Core replication works for any scenario; this also needs the debug-bot AI replay plumbing

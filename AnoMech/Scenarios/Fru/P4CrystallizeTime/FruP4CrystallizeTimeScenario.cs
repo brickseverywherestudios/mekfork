@@ -182,7 +182,7 @@ public sealed class FruP4CrystallizeTimeScenario : IMultiplayerReplayable
     // TODO: the Fragment's HP bar empties when it's hit; a spawned enemy's HP can't be set.
     private void SpawnActors()
     {
-        usurper = world.SpawnEnemy(new EnemySpawnConfig(
+        usurper = world.SpawnOrAdoptEnemy(new EnemySpawnConfig(
             BNpcBaseId: BNpcBaseId.UsurperP4,
             NameId: BNpcNameId.Usurper,
             Level: Level,
@@ -193,7 +193,7 @@ public sealed class FruP4CrystallizeTimeScenario : IMultiplayerReplayable
             LayoutId: LayoutId.UsurperP4,
             Statuses: [new(TransfigurationStatus, UsurperDragonTransformation)],
             ModelState: 0x4));
-        oracle = world.SpawnEnemy(new EnemySpawnConfig(
+        oracle = world.SpawnOrAdoptEnemy(new EnemySpawnConfig(
             BNpcBaseId: BNpcBaseId.OracleP4,
             NameId: BNpcNameId.Oracle,
             Level: Level,
@@ -202,7 +202,7 @@ public sealed class FruP4CrystallizeTimeScenario : IMultiplayerReplayable
             Placement: new Placement(Vector3.Zero, MathF.PI),
             LayoutId: LayoutId.OracleP4,
             Appearance: Appearance.Oracle));
-        fragment = world.SpawnEnemy(new EnemySpawnConfig(
+        fragment = world.SpawnOrAdoptEnemy(new EnemySpawnConfig(
             BNpcBaseId: BNpcBaseId.FragmentOfFate,
             NameId: BNpcNameId.FragmentOfFate,
             Level: Level,
@@ -222,7 +222,7 @@ public sealed class FruP4CrystallizeTimeScenario : IMultiplayerReplayable
     // Spawned as they stand once shown: retail's DisplayFlags less the hidden-until-shown bit, and
     // the ModelState their show timeline leaves them in.
     private void SpawnVision(uint bnpcBaseId, uint nameId, NpcAppearance appearance, Placement placement, uint displayFlags, uint layoutId,
-        byte modelState) => world.SpawnEnemy(new EnemySpawnConfig(
+        byte modelState) => world.SpawnOrAdoptEnemy(new EnemySpawnConfig(
         BNpcBaseId: bnpcBaseId,
         NameId: nameId,
         Level: Level,

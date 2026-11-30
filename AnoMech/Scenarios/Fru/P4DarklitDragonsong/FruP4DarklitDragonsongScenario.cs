@@ -136,7 +136,7 @@ public sealed class FruP4DarklitDragonsongScenario : IMultiplayerReplayable
     // TODO: the Fragment's HP bar empties when it's hit; a spawned enemy's HP can't be set.
     private void SpawnActors()
     {
-        usurper = world.SpawnEnemy(new EnemySpawnConfig(
+        usurper = world.SpawnOrAdoptEnemy(new EnemySpawnConfig(
             BNpcBaseId: BNpcBaseId.UsurperP4,
             NameId: BNpcNameId.Usurper,
             Level: Level,
@@ -145,7 +145,7 @@ public sealed class FruP4DarklitDragonsongScenario : IMultiplayerReplayable
             Placement: new Placement(Vector3.Zero, MathF.PI),
             InitialModeAttributeFlags: 0xFC,
             LayoutId: LayoutId.UsurperP4));
-        oracle = world.SpawnEnemy(new EnemySpawnConfig(
+        oracle = world.SpawnOrAdoptEnemy(new EnemySpawnConfig(
             BNpcBaseId: BNpcBaseId.OracleP4,
             NameId: BNpcNameId.Oracle,
             Level: Level,
@@ -154,7 +154,7 @@ public sealed class FruP4DarklitDragonsongScenario : IMultiplayerReplayable
             Placement: new Placement(new Vector3(3.54f, 0, 0), MathF.PI / 4),
             LayoutId: LayoutId.OracleP4,
             Appearance: Appearance.Oracle));
-        fragment = world.SpawnEnemy(new EnemySpawnConfig(
+        fragment = world.SpawnOrAdoptEnemy(new EnemySpawnConfig(
             BNpcBaseId: BNpcBaseId.FragmentOfFate,
             NameId: BNpcNameId.FragmentOfFate,
             Level: Level,
@@ -174,7 +174,7 @@ public sealed class FruP4DarklitDragonsongScenario : IMultiplayerReplayable
 
     // Spawned as they stand once shown: retail's DisplayFlags less the hidden-until-shown bit.
     private SimEnemy? SpawnVision(uint bnpcBaseId, uint nameId, NpcAppearance appearance, Placement placement, uint displayFlags, uint layoutId,
-        byte modelState) => world.SpawnEnemy(new EnemySpawnConfig(
+        byte modelState) => world.SpawnOrAdoptEnemy(new EnemySpawnConfig(
         BNpcBaseId: bnpcBaseId,
         NameId: nameId,
         Level: Level,
@@ -187,7 +187,7 @@ public sealed class FruP4DarklitDragonsongScenario : IMultiplayerReplayable
         Statuses: [new(StatusId.Levitation, 200)],
         ModelState: modelState));
 
-    private void SpawnGreatWyrm() => wyrm = world.SpawnEnemy(new EnemySpawnConfig(
+    private void SpawnGreatWyrm() => wyrm = world.SpawnOrAdoptEnemy(new EnemySpawnConfig(
         BNpcBaseId: BNpcBaseId.GreatWyrm,
         NameId: BNpcNameId.GreatWyrm,
         Level: Level,

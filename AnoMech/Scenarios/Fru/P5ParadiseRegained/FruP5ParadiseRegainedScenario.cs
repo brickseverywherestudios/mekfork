@@ -97,7 +97,7 @@ public sealed class FruP5ParadiseRegainedScenario : IMultiplayerReplayable
 
     private void SpawnActors()
     {
-        pandora = world.SpawnEnemy(new EnemySpawnConfig(
+        pandora = world.SpawnOrAdoptEnemy(new EnemySpawnConfig(
             BNpcBaseId: BNpcBaseId.Pandora,
             NameId: BNpcNameId.Pandora,
             Level: Level,

@@ -349,6 +349,8 @@ public static class FruConstants
         public const uint MornAfah = 40304;
         public const uint PandorasBox = 40326;
         public const uint ParadiseLost = 40327;
+        public const uint HallowedRay = 40210;
+        public const uint HallowedRayHit = 40211;
     }
 
     public static class StatusId
@@ -417,6 +419,7 @@ public static class FruConstants
         public const uint WaterCountdown = 184;      // m0581trg_dice0h
         public const uint FrigidStone = 345;         // tag_ae5m_8s_0v
         public const uint LuminousHammer = 375;      // target_ae_s7k1
+        public const uint HallowedRay = 525;         // share_laser_5sec_0t
     }
 
     public static class VfxId
@@ -475,5 +478,10 @@ public static class FruConstants
         // Played by the Visions as Darklit Dragonsong goes off; what they show is UNVERIFIED.
         public const ushort GaiaDarklit = 3207;
         public const ushort RyneDarklit = 11415;
+        // mon_sp039, mon_sp013 and mon_sp014: the Usurper as the intermission ends, the Oracle as P3
+        // ends. UNVERIFIED what they show.
+        public const ushort UsurperIntermissionEnd = 3239;
+        public const ushort OracleP3EndFirst = 3213;
+        public const ushort OracleP3EndSecond = 3214;
     }
 }

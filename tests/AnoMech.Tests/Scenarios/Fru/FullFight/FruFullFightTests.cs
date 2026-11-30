@@ -1,4 +1,7 @@
+using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.SimObjects;
 using AnoMech.Scenarios.Fru.FullFight;
+using static AnoMech.Scenarios.Fru.FruConstants;
 
 namespace AnoMech.Tests;
 
@@ -16,6 +19,39 @@ public class FruFullFightTests
             var run = Run(strat, o => o.Start = start);
             Assert.That(run.Run.Passed, run.Run.ToString);
         }
+    }
+
+    [Test]
+    public void EachBossIsOneActorFromItsEntranceToItsExit()
+    {
+        uint[] bosses =
+        [
+            BNpcBaseId.UsurperP2, BNpcBaseId.OracleP3, BNpcBaseId.UsurperP4, BNpcBaseId.OracleP4, BNpcBaseId.FragmentOfFate,
+            BNpcBaseId.GreatWyrm, BNpcBaseId.VisionOfGaia, BNpcBaseId.VisionOfRyne, BNpcBaseId.Pandora,
+        ];
+        var actors = bosses.ToDictionary(b => b, _ => new HashSet<SimEnemy>());
+        Run(0, o => o.Start = FruFullFightStart.P2, p =>
+        {
+            foreach (var enemy in p.World.Children.OfType<SimEnemy>())
+                if (actors.TryGetValue(enemy.BNpcBaseId, out var seen)) seen.Add(enemy);
+        });
+        Assert.Multiple(() =>
+        {
+            foreach (var (boss, seen) in actors)
+                Assert.That(seen, Has.Count.EqualTo(1), $"BNpcBase {boss}");
+        });
+    }
+
+    [Test]
+    public void TheBattleTalkIsTheClearsInItsOrder()
+    {
+        SimTimeline? timeline = null;
+        Run(0, o => o.Start = FruFullFightStart.P1, _ => timeline ??= ((FakeBattleCharas)Natives.BattleCharas).Timeline);
+        var lines = timeline!.Rows
+            .Where(row => row["kind"] == "director" && row["id"] == "0x80000027")
+            .Select(row => Convert.ToUInt32(row["p"].Split(',')[1], 16))
+            .ToList();
+        Assert.That(lines, Is.EqualTo(FruFullFightLog.BattleTalk.Select(b => b.Line)));
     }
 
     [Test]
@@ -53,13 +89,18 @@ public class FruFullFightTests
         Assert.That(earliest.Seconds, Is.EqualTo(atTheFloor.Seconds).Within(0.1f));
     }
 
-    private static (ScenarioRun Run, float Seconds) Run(int strat, Action<FruFullFightStateOverrides> configure)
+    private static (ScenarioRun Run, float Seconds) Run(int strat, Action<FruFullFightStateOverrides> configure,
+        Action<ScenarioProbe>? probe = null)
     {
         var frames = 0;
         var run = ScenarioRun.Execute(typeof(FruFullFightScenario), strat, 1, new ScenarioRunOptions
         {
             Overrides = o => configure((FruFullFightStateOverrides)o),
-            Probe = _ => frames++,
+            Probe = p =>
+            {
+                frames++;
+                probe?.Invoke(p);
+            },
         });
         return (run, frames * ScenarioRun.FrameSeconds);
     }

@@ -91,7 +91,7 @@ public sealed class FruP3UltimateRelativityScenario : IMultiplayerReplayable
 
     private void SpawnOracle()
     {
-        oracle = world.SpawnEnemy(new EnemySpawnConfig(
+        oracle = world.SpawnOrAdoptEnemy(new EnemySpawnConfig(
             BNpcBaseId: BNpcBaseId.OracleP3,
             NameId: BNpcNameId.Oracle,
             Level: Level,
