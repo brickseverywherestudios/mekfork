@@ -83,7 +83,7 @@ public sealed class InstanceSession
         phaseApplied = true;
         world.Map.SetPhaseWeather(phase.Weather, zoneIn);
         if (Zone.DutyInitData.MapEffectSnapshot.Count > 0)
-            world.Map.SetEffectSnapshot(ArenaMapEffects(phase), zoneIn);
+            world.Map.SetEffectSnapshot(phase.ArenaMapEffects(), zoneIn);
     }
 
     // Entering the zone always starts at spawn; later runs only recenter a player standing outside
@@ -201,13 +201,5 @@ public sealed class InstanceSession
         };
         entranceBarrier = Natives.EventObjects.Spawn(config, new Placement(entrance.Position, entrance.Rotation));
         entranceBarrierOpenIn = EntranceBarrierOpenTime;
-    }
-
-    private ushort[] ArenaMapEffects(IPhase phase)
-    {
-        var states = Zone.DutyInitData.MapEffectSnapshot.ToArray();
-        foreach (var (slot, state) in phase.ArenaMapEffectOverrides)
-            states[slot] = state;
-        return states;
     }
 }

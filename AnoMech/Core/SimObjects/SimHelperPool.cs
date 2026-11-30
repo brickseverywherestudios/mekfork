@@ -24,6 +24,8 @@ internal sealed class SimHelperPool : ISimObject
 
     public bool IsActive => true;
 
+    public bool Holds(SimEnemy enemy) => helpers.Contains(enemy);
+
     // False when every helper is still busy with an earlier cast; nothing is sent then.
     public bool Cast(SimEnemy parent, EnemyAction action, CastTarget target, Placement at, byte animationVariation)
     {

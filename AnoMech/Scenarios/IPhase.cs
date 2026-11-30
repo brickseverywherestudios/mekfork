@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Linq;
 using AnoMech.Core.SimObjects;
 
 namespace AnoMech.Scenarios;
@@ -46,4 +47,16 @@ public sealed class Phase : IPhase
     public IReadOnlyDictionary<byte, ushort> ArenaMapEffectOverrides { get; }
 
     public void Run(SimWorld world) => init?.Invoke(world);
+}
+
+public static class PhaseExtensions
+{
+    // Every map-effect slot's resting state at the phase's start.
+    public static ushort[] ArenaMapEffects(this IPhase phase)
+    {
+        var states = phase.Zone.DutyInitData.MapEffectSnapshot.ToArray();
+        foreach (var (slot, state) in phase.ArenaMapEffectOverrides)
+            states[slot] = state;
+        return states;
+    }
 }

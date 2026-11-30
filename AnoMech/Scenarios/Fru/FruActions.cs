@@ -619,4 +619,30 @@ public static class FruActions
     };
 
     public static readonly EnemyAction CruelPathOfDarknessEcho = CruelPathOfLightEcho with { ActionId = ActionId.CruelPathOfDarknessEcho };
+
+    // -- Full fight: the raidwides and tankbusters between the mechanics. UNVERIFIED: the delays. --
+
+    private static EnemyAction Raidwide(uint actionId) => new(actionId)
+    {
+        Cast = new() { AnimationLock = 2.1f },
+        Effects = [Damage()],
+        Timing = new() { DamageDelay = 0.6f },
+    };
+
+    // Lands on the tank only: no bot steps away from it between two mechanics.
+    private static EnemyAction Buster(uint actionId) => new(actionId)
+    {
+        Cast = new() { AnimationLock = 2.1f },
+        Effects = [OnTarget(Damage(TankBuster))],
+        Timing = new() { DamageDelay = 0.6f },
+    };
+
+    public static readonly EnemyAction PowderMarkTrail = Buster(ActionId.PowderMarkTrail);
+    public static readonly EnemyAction BurnishedGlory = Raidwide(ActionId.BurnishedGlory);
+    public static readonly EnemyAction QuadrupleSlap = Buster(ActionId.QuadrupleSlap);
+    public static readonly EnemyAction QuadrupleSlapSecond = Buster(ActionId.QuadrupleSlapSecond);
+    public static readonly EnemyAction AbsoluteZero = Raidwide(ActionId.AbsoluteZero);
+    public static readonly EnemyAction BlackHalo = Buster(ActionId.BlackHalo);
+    public static readonly EnemyAction MemorysEnd = Raidwide(ActionId.MemorysEnd);
+    public static readonly EnemyAction MornAfah = Raidwide(ActionId.MornAfah);
 }

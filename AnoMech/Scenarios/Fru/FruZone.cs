@@ -10,7 +10,12 @@ namespace AnoMech.Scenarios.Fru;
 public sealed class FruZone : IZone
 {
     public static readonly FruZone Instance = new();
+    // Its own menu entry; the run sets each phase's weather, arena and music as it reaches it.
+    public static readonly Phase FullFight = new(Instance, "Full fight", weather: null, bgm: 0);
+    public static readonly Phase P1 = new(Instance, "P1", weather: null, BgmId.Fatebreaker);
     public static readonly Phase P2 = new(Instance, "P2", WeatherId.Usurper, BgmId.Usurper,
+        arenaMapEffectOverrides: new Dictionary<byte, ushort> { [MapEffect.P2Platform] = 0x1 });
+    public static readonly Phase Intermission = new(Instance, "Intermission", weather: null, BgmId.Intermission,
         arenaMapEffectOverrides: new Dictionary<byte, ushort> { [MapEffect.P2Platform] = 0x1 });
     public static readonly Phase P3 = new(Instance, "P3", WeatherId.Oracle, BgmId.Oracle,
         arenaMapEffectOverrides: new Dictionary<byte, ushort>

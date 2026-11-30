@@ -35,6 +35,16 @@ public sealed class EventScheduler
             elapsed = now;
         }
     }
+
+    // Starts the clock over at 0, each queued entry still the same time from now. For a run that
+    // plays several scenarios back to back: each one's timeline and Ai read the clock as their own.
+    public void RestartClock()
+    {
+        for (var i = 0; i < entries.Count; i++)
+            entries[i] = entries[i] with { Time = entries[i].Time - elapsed };
+        elapsed = 0f;
+    }
+
     // No more scheduled work. A scenario's whole timeline lives in this queue, so this
     // doubles as a generic "reached its declared end" signal for whoever's watching (Game
     // uses it to infer a clean run for the mechanic-streak counter) without needing scenarios

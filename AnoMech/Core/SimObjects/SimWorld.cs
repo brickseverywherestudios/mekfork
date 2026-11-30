@@ -239,6 +239,16 @@ public sealed class SimWorld : ISimObject, IDisposable
         Party.EndRun();
     }
 
+    // Clears the field between two scenarios of one run, so the next spawns its own: every enemy,
+    // tether and event object goes; the helper pool, boundary, waymarks and music stay.
+    public void ClearActors()
+    {
+        var pool = children.Singleton<SimHelperPool>();
+        foreach (var child in children.ToList())
+            if (child is SimTether or SimEventObject || child is SimEnemy enemy && pool?.Holds(enemy) != true)
+                child.Despawn();
+    }
+
     public void DespawnParty() => Party.Despawn();
 
     public void Dispose()

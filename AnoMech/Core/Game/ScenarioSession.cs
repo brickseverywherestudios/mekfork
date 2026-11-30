@@ -235,7 +235,8 @@ public sealed class ScenarioSession
         Plugin.ChatGui.Print(new XivChatEntry { Type = XivChatType.SystemMessage, Message = $"[AnoMech] Mechanic failed: {reason}" });
         MarkMistake();
         MechanicFailed?.Invoke(reason);
-        if (freeze) ScheduleFreeze();
+        // Godmode plays on through a failure as it does through a death.
+        if (freeze && Plugin.Game is not { GodMode: true }) ScheduleFreeze();
     }
 
     private void MarkMistake()
@@ -292,15 +293,18 @@ public sealed class ScenarioSession
 
     private void StartMusic()
     {
-        var phase = Scenario.Phase;
         DiagnosticLog.Info($"[Bgm] Suppress scenario BGM: {(Plugin.Config.SuppressBgm ? "on" : "off")}.");
-        if (!Plugin.Config.SuppressBgm && phase.Bgm != 0)
-        {
-            // The nudge only shifts a track already set to start part-way in.
-            var secondsIn = Scenario.BgmSecondsAtStart;
-            if (secondsIn > 0f) secondsIn = MathF.Max(0.01f, secondsIn + Plugin.Config.BgmOffsetSeconds);
-            world.PlayBgm(phase.Bgm, secondsIn);
-        }
+        PlayMusic(world, Scenario.Phase.Bgm, Scenario.BgmSecondsAtStart);
+    }
+
+    // A phase's track `secondsIn` seconds in, as the player's music settings allow; for a scenario
+    // that changes phase mid-run too.
+    public static void PlayMusic(SimWorld world, ushort bgm, float secondsIn)
+    {
+        if (Plugin.Config.SuppressBgm || bgm == 0) return;
+        // The nudge only shifts a track already set to start part-way in.
+        if (secondsIn > 0f) secondsIn = MathF.Max(0.01f, secondsIn + Plugin.Config.BgmOffsetSeconds);
+        world.PlayBgm(bgm, secondsIn);
     }
 
     // The selected preset, or [0] as the default.

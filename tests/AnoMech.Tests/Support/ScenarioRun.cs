@@ -59,7 +59,7 @@ internal sealed record ScenarioRun(
     IReadOnlyList<MechanicFailure> MechanicFailures, string? Failure, IReadOnlyList<string> Warnings, string? ArtifactDirectory)
 {
     public const float FrameSeconds = 1f / 60f;
-    public const float TimeoutSeconds = 600f;
+    public const float TimeoutSeconds = 1500f;
     private const float AoeCheckWindowSeconds = 1f;
 
     public bool Passed => Failure is null && Deaths.Count == 0 && MechanicFailures.Count == 0;

@@ -42,6 +42,9 @@ public static class FruConstants
         public const ushort Oracle = 20105;
         public const ushort OracleAndUsurper = 20137;
         public const ushort Pandora = 20099;
+        // UNVERIFIED: P1's track, the BGM row before Usurper's.
+        public const ushort Fatebreaker = 20134;
+        public const ushort Intermission = 20136;
     }
 
     // ContentDirectorManagedSG 181. Packet flags: low16 = state, high16 = timeline mask.
@@ -114,6 +117,10 @@ public static class FruConstants
         public const uint FragmentOfFate = 17841;
         public const uint VisionOfRyne = 17844;
         public const uint VisionOfGaia = 17845;
+        public const uint Fatebreaker = 17819;
+        public const uint CrystalOfLight = 17827;
+        public const uint CrystalOfDarkness = 17828;
+        public const uint IceVeil = 17829;
     }
 
     // Retail's spawn-packet parts for FRU's human and demihuman models.
@@ -143,6 +150,10 @@ public static class FruConstants
         public const uint FrozenMirror = 13554;
         public const uint FragmentOfFate = 13559;
         public const uint Pandora = 13561;
+        public const uint Fatebreaker = 9707;
+        public const uint IceVeil = 9358;
+        public const uint CrystalOfLight = 13555;
+        public const uint CrystalOfDarkness = 13556;
     }
 
     public static class ModelCharaId
@@ -318,6 +329,26 @@ public static class FruConstants
         public const uint CruelPathOfDarkness = 40318;
         public const uint CruelPathOfLightEcho = 40119;
         public const uint CruelPathOfDarknessEcho = 40120;
+
+        // -- Full fight: the casts between the mechanics, and P1 --
+        public const uint CyclonicBreak = 40148;
+        public const uint PowderMarkTrail = 40168;
+        public const uint UtopianSky = 40155;
+        public const uint BurnishedGlory = 40170;
+        public const uint FallOfFaith = 40137;
+        public const uint BurntStrike = 40129;
+        public const uint QuadrupleSlap = 40191;
+        public const uint QuadrupleSlapSecond = 40192;
+        public const uint MirrorMirror = 40179;
+        public const uint AbsoluteZero = 40224;
+        public const uint EndlessIceAge = 40259;
+        public const uint HellsJudgment = 40265;
+        public const uint BlackHalo = 40290;
+        public const uint MemorysEnd = 40300;
+        public const uint Materialization = 40246;
+        public const uint MornAfah = 40304;
+        public const uint PandorasBox = 40326;
+        public const uint ParadiseLost = 40327;
     }
 
     public static class StatusId
