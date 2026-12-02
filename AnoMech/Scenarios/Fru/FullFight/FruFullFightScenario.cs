@@ -33,6 +33,14 @@ public sealed class FruFullFightScenario : IScenario
     private const float LogP4StartAt = 591.5f;
     private const uint NoActor = 0xE0000000;
 
+    // The replay's actions that hit: raidwides and tankbusters, for the damage to plan around.
+    // Every other action it plays is only seen.
+    private static readonly Dictionary<uint, Core.EnemyActions.EnemyAction> ReplayActions = new[]
+    {
+        Actions.PowderMarkTrail, Actions.BurnishedGlory, Actions.QuadrupleSlap, Actions.QuadrupleSlapSecond, Actions.HallowedRayHit,
+        Actions.AbsoluteZero, Actions.ShockwavePulsar, Actions.BlackHalo, Actions.MemorysEnd,
+    }.ToDictionary(a => a.ActionId);
+
     private static readonly uint[] Bosses =
     [
         BNpcBaseId.UsurperP2, BNpcBaseId.OracleP3, BNpcBaseId.UsurperP4, BNpcBaseId.OracleP4, BNpcBaseId.FragmentOfFate,
@@ -93,58 +101,17 @@ public sealed class FruFullFightScenario : IScenario
         void P5(float logAt, Action step) => steps.Add((p4Kill + logAt - LogP4KillAt, step));
         float Fight(float logAt) => logAt < LogP2StartAt ? logAt : logAt < LogP4KillAt - 5f ? p1Kill + logAt - LogP2StartAt : p4Kill + logAt - LogP4KillAt;
 
-        P1(0f, SpawnFatebreaker);
-        P1(1.28f, () => Fatebreaker()?.MoveTo(Vector3.Zero, speed: 6f, finalRotation: MathF.PI));
-        P1(7.46f, () => Fatebreaker()?.Cast(ActionId.CyclonicBreak, animationLock: 2.1f));
-        P1(19.51f, () => Fatebreaker()?.Cast(Actions.PowderMarkTrail, MainTank()));
-        P1(31.12f, () => Fatebreaker()?.Cast(ActionId.UtopianSky, animationLock: 2.1f));
-        P1(35.09f, () => Fatebreaker()?.SetTargetable(false));
-        P1(80.25f, ReturnFatebreaker);
-        P1(81.5f, () => Fatebreaker()?.Cast(Actions.BurnishedGlory));
-        P1(93.02f, () => Fatebreaker()?.Cast(ActionId.FallOfFaith, animationLock: 2.1f));
-        P1(116.92f, () => Fatebreaker()?.Cast(Actions.BurnishedGlory));
-        P1(125.41f, () => Fatebreaker()?.Cast(Actions.PowderMarkTrail, MainTank()));
-        P1(135.44f, () => Fatebreaker()?.Cast(ActionId.BurntStrike, animationLock: 2.1f));
         steps.Add((p1Kill, () => Fatebreaker()?.Defeat(corpseFadeDelay: 3f)));
-
-        P2(148.61f, SpawnUsurperP2);
-        P2(152.71f, () => Show(UsurperP2(), ActionTimelineId.WarpEnd));
-        P2(158.98f, () => CastAtMainTank(UsurperP2(), Actions.QuadrupleSlap));
-        P2(165.61f, () => CastAtMainTank(UsurperP2(), Actions.QuadrupleSlapSecond));
+        steps.Add((p1Kill, ClearLeftovers));
         P2(172.61f, () => StartMechanic(diamondDust));
-        P2(226.92f, () => UsurperP2()?.ActorControl.HeadMarker(LockonId.HallowedRay));
-        P2(227.01f, () => UsurperP2()?.Cast(ActionId.HallowedRay, animationLock: 2.1f));
-        P2(232.53f, () => UsurperP2()?.Cast(Actions.HallowedRayHit));
-        P2(238.66f, () => UsurperP2()?.Cast(ActionId.MirrorMirror, animationLock: 2.1f));
-        P2(249.78f, () => UsurperP2()?.Cast(ActionId.ScytheKick, animationLock: 2.1f));
-        P2(266.95f, () => UsurperP2()?.Cast(ActionId.BanishSpreadCast, animationLock: 3.1f));
         P2(273.38f, () => StartMechanic(lightRampant));
-
         P2(LogIntermissionStartAt, ClearLeftovers);
         P2(LogIntermissionStartAt, EnsureUsurperP2Standing);
-        P2(327.63f, () => UsurperP2()?.Cast(Actions.AbsoluteZero));
-        P2(337.61f, () => UsurperP2()?.SetTargetable(false));
-        P2(359.28f, SpawnCrystalsAndIceVeil);
-        P2(364.39f, () => Boss(BNpcBaseId.IceVeil)?.Cast(ActionId.EndlessIceAge, animationLock: 2.1f));
-        P2(389.4f, () => DefeatAll(BNpcBaseId.CrystalOfLight));
-        P2(402.69f, () => UsurperP2()?.PlayActionTimeline(TimelineId.UsurperIntermissionEnd));
-        P2(403.43f, () => DefeatAll(BNpcBaseId.CrystalOfDarkness));
-        P2(412.06f, () => DefeatAll(BNpcBaseId.IceVeil));
-        P2(413.55f, SpawnOracleP3);
-        P2(427.89f, () => UsurperP2()?.PlayActionTimeline(TimelineId.UsurperHide));
-
         P2(LogP3StartAt, SpawnOracleP3);
-        P2(429.84f, () => UsurperP2()?.Despawn());
-        P2(430.12f, () => Boss(BNpcBaseId.OracleP3)?.SetTargetable(true));
-        P2(430.2f, () => Boss(BNpcBaseId.OracleP3)?.Cast(ActionId.HellsJudgment, animationLock: 2.1f));
         P2(437.45f, () => StartMechanic(ultimateRelativity));
         P2(499.33f, ClearLeftovers);
-        P2(499.77f, () => Boss(BNpcBaseId.OracleP3)?.Cast(Actions.ShockwavePulsar));
-        P2(507.74f, () => FaceMainTank(Boss(BNpcBaseId.OracleP3)));
-        P2(507.92f, () => CastAtMainTank(Boss(BNpcBaseId.OracleP3), Actions.BlackHalo));
         P2(518.34f, () => StartMechanic(apocalypse));
         P2(563.17f, ClearLeftovers);
-        P2(577.96f, () => Boss(BNpcBaseId.OracleP3)?.Cast(Actions.MemorysEnd));
 
         P2(591.51f, () => Boss(BNpcBaseId.OracleP3)?.SetTargetable(false));
         P2(591.6f, () => Boss(BNpcBaseId.OracleP3)?.PlayActionTimeline(TimelineId.OracleP3EndFirst));
@@ -183,7 +150,8 @@ public sealed class FruFullFightScenario : IScenario
         // UNVERIFIED that her death was the cause.
         P5(1106.1f, () => FadeOutAll(BNpcBaseId.Pandora));
 
-        foreach (var (at, slot, flags) in FruFullFightLog.Arena)
+        // Up to P4 the replay plays the arena's own map effects.
+        foreach (var (at, slot, flags) in FruFullFightLog.Arena.Where(e => e.At >= LogP4StartAt))
             steps.Add((Fight(at), () => world.Map.AddEffect(flags, slot)));
         foreach (var (at, weather) in FruFullFightLog.Weather)
             steps.Add((Fight(at), () => world.Map.SetWeather(weather)));
@@ -193,6 +161,9 @@ public sealed class FruFullFightScenario : IScenario
         var from = Fight(LogStartAt(o.Start));
         foreach (var (at, step) in steps.Where(s => s.At >= from).OrderBy(s => s.At))
             world.Events.Add(at - from, step);
+        var replay = new ReplayPlayer(world, FruFullFightReplay.Actors, id => ReplayActions.GetValueOrDefault(id), HelperParent);
+        replay.Schedule(FruFullFightReplay.Legs[0], at => at < p1Kill && at >= from ? at - from : null);
+        replay.Schedule(FruFullFightReplay.Legs[1], at => p1Kill + at - LogP2StartAt is var fight && fight >= from ? fight - from : null);
         var music = FruFullFightLog.Music.Select(m => (At: Fight(m.At), m.Bgm)).ToList();
         var playing = music.Last(m => m.At <= from);
         world.Events.Add(0f, () => ScenarioSession.PlayMusic(world, playing.Bgm, from - playing.At));
@@ -267,27 +238,15 @@ public sealed class FruFullFightScenario : IScenario
         return bases.Select(Boss).FirstOrDefault(b => b is not null)?.EntityId ?? NoActor;
     }
 
-    private SimCharacter? MainTank() => world.Party.Get(PartyRole.MainTank);
-
     private SimEnemy? Boss(uint bnpcBaseId)
         => world.Children.OfType<SimEnemy>().LastOrDefault(e => e.BNpcBaseId == bnpcBaseId && e.IsActive && !e.Dead);
 
     private SimEnemy? Fatebreaker() => Boss(BNpcBaseId.Fatebreaker);
+
+    // The phase's boss, whose name the zone's helpers cast the replay's AoEs under.
+    private SimEnemy? HelperParent()
+        => Fatebreaker() ?? UsurperP2() ?? Boss(BNpcBaseId.OracleP3) ?? Boss(BNpcBaseId.UsurperP4) ?? Boss(BNpcBaseId.Pandora);
     private SimEnemy? UsurperP2() => Boss(BNpcBaseId.UsurperP2);
-
-    private void CastAtMainTank(SimEnemy? boss, Core.EnemyActions.EnemyAction action)
-    {
-        FaceMainTank(boss);
-        boss?.Cast(action, MainTank());
-    }
-
-    // UNVERIFIED: retail turns a buster's caster to its target with an unnamed action first.
-    private void FaceMainTank(SimEnemy? boss)
-    {
-        if (boss is null || MainTank() is not { } tank) return;
-        boss.SetTarget(tank, follow: false);
-        boss.Face(tank);
-    }
 
     private static void Show(SimEnemy? boss, ushort timeline, bool targetable = true)
     {
@@ -306,12 +265,6 @@ public sealed class FruFullFightScenario : IScenario
         }
     }
 
-    private void DefeatAll(uint bnpcBaseId)
-    {
-        foreach (var enemy in world.Children.OfType<SimEnemy>().Where(e => e.BNpcBaseId == bnpcBaseId && e.IsActive).ToList())
-            enemy.Defeat(corpseFadeDelay: 1f);
-    }
-
     private void FadeOutAll(params uint[] bnpcBaseIds)
     {
         foreach (var enemy in world.Children.OfType<SimEnemy>().Where(e => bnpcBaseIds.Contains(e.BNpcBaseId) && e.IsActive).ToList())
@@ -320,26 +273,6 @@ public sealed class FruFullFightScenario : IScenario
             enemy.FadeOut();
         }
     }
-
-    private void SpawnFatebreaker()
-    {
-        var boss = world.SpawnEnemy(new EnemySpawnConfig(
-            BNpcBaseId: BNpcBaseId.Fatebreaker,
-            NameId: BNpcNameId.Fatebreaker,
-            Level: Level,
-            Targetable: true,
-            Placement: new Placement(new Vector3(0f, 0f, -10f), 0f)));
-        boss?.SetTarget(MainTank(), follow: false);
-    }
-
-    private void ReturnFatebreaker()
-    {
-        if (Fatebreaker() is not { } boss) return;
-        boss.SetPosition(new Placement(Vector3.Zero, MathF.PI));
-        Show(boss, ActionTimelineId.WarpEnd);
-    }
-
-    private void SpawnUsurperP2() => world.SpawnOrAdoptEnemy(UsurperP2Config(SpawnVisibility.HiddenUntilShown, targetable: false));
 
     private void EnsureUsurperP2Standing()
     {
@@ -355,23 +288,6 @@ public sealed class FruFullFightScenario : IScenario
         Placement: new Placement(Vector3.Zero, 0f),
         InitialModeAttributeFlags: 0xF0,
         LayoutId: LayoutId.UsurperP2);
-
-    private void SpawnCrystalsAndIceVeil()
-    {
-        Vector3[] light = [new(-15f, 0f, 0f), new(0f, 0f, 15f), new(15f, 0f, 0f), new(0f, 0f, -15f)];
-        Vector3[] dark = [new(5.66f, 0f, 5.66f), new(5.66f, 0f, -5.66f), new(-5.66f, 0f, 5.66f), new(-5.66f, 0f, -5.66f)];
-        foreach (var at in light) SpawnAdd(BNpcBaseId.CrystalOfLight, BNpcNameId.CrystalOfLight, at);
-        foreach (var at in dark) SpawnAdd(BNpcBaseId.CrystalOfDarkness, BNpcNameId.CrystalOfDarkness, at);
-        SpawnAdd(BNpcBaseId.IceVeil, BNpcNameId.IceVeil, Vector3.Zero);
-    }
-
-    private void SpawnAdd(uint bnpcBaseId, uint nameId, Vector3 at)
-        => world.SpawnEnemy(new EnemySpawnConfig(
-            BNpcBaseId: bnpcBaseId,
-            NameId: nameId,
-            Level: Level,
-            Targetable: true,
-            Placement: new Placement(at, MathF.Atan2(-at.X, -at.Z))));
 
     private void SpawnOracleP3()
     {

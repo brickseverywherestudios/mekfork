@@ -55,6 +55,25 @@ public class FruFullFightTests
     }
 
     [Test]
+    public void P1PlaysTheRecordedPull()
+    {
+        var rows = Timeline(FruFullFightStart.P1, stopAt: 20f);
+        var fatebreaker = rows.Single(r => r["kind"] == "spawn" && r["id"] == BNpcBaseId.Fatebreaker.ToString());
+        Assert.That(fatebreaker["detail"], Does.Contain("layout=0xA55BF4"));
+        Assert.That(rows.Count(r => r["kind"] == "spawn" && r["id"] == "17820"), Is.EqualTo(15));
+        var cyclonicBreak = rows.Single(r => r["kind"] == "cast" && r["id"] == "40148");
+        Assert.That(float.Parse(cyclonicBreak["t"], System.Globalization.CultureInfo.InvariantCulture), Is.EqualTo(7.49f).Within(0.1f));
+    }
+
+    [Test]
+    public void ARecordedMarkerShowsOnThePartyMemberItIsSentTo()
+    {
+        var markers = Timeline(FruFullFightStart.P1, stopAt: 30f).Where(r => r["kind"] == "ac" && r["id"] == "0x22").ToList();
+        Assert.That(markers, Is.Not.Empty);
+        Assert.That(markers.Select(r => r["p"].Split(',')[1]), Is.EqualTo(markers.Select(r => $"0x{Convert.ToUInt32(r["actor"], 16):X}")));
+    }
+
+    [Test]
     public void P5FollowsP4sKillWhateverP1sIs()
     {
         var baseline = Run(0, o => o.Start = FruFullFightStart.P4).Seconds;
@@ -87,6 +106,18 @@ public class FruFullFightTests
         });
         Assert.That(earliest.Run.Passed, earliest.Run.ToString);
         Assert.That(earliest.Seconds, Is.EqualTo(atTheFloor.Seconds).Within(0.1f));
+    }
+
+    private static IReadOnlyList<Dictionary<string, string>> Timeline(FruFullFightStart start, float stopAt)
+    {
+        SimTimeline? timeline = null;
+        ScenarioRun.Execute(typeof(FruFullFightScenario), 0, 1, new ScenarioRunOptions
+        {
+            Overrides = o => ((FruFullFightStateOverrides)o).Start = start,
+            StopAt = stopAt,
+            Probe = _ => timeline ??= ((FakeBattleCharas)Natives.BattleCharas).Timeline,
+        });
+        return timeline!.Rows;
     }
 
     private static (ScenarioRun Run, float Seconds) Run(int strat, Action<FruFullFightStateOverrides> configure,

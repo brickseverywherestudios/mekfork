@@ -118,9 +118,6 @@ public static class FruConstants
         public const uint VisionOfRyne = 17844;
         public const uint VisionOfGaia = 17845;
         public const uint Fatebreaker = 17819;
-        public const uint CrystalOfLight = 17827;
-        public const uint CrystalOfDarkness = 17828;
-        public const uint IceVeil = 17829;
     }
 
     // Retail's spawn-packet parts for FRU's human and demihuman models.
@@ -151,9 +148,6 @@ public static class FruConstants
         public const uint FragmentOfFate = 13559;
         public const uint Pandora = 13561;
         public const uint Fatebreaker = 9707;
-        public const uint IceVeil = 9358;
-        public const uint CrystalOfLight = 13555;
-        public const uint CrystalOfDarkness = 13556;
     }
 
     public static class ModelCharaId
@@ -330,26 +324,18 @@ public static class FruConstants
         public const uint CruelPathOfLightEcho = 40119;
         public const uint CruelPathOfDarknessEcho = 40120;
 
-        // -- Full fight: the casts between the mechanics, and P1 --
-        public const uint CyclonicBreak = 40148;
+        // -- Full fight: the casts between the mechanics --
         public const uint PowderMarkTrail = 40168;
-        public const uint UtopianSky = 40155;
         public const uint BurnishedGlory = 40170;
-        public const uint FallOfFaith = 40137;
-        public const uint BurntStrike = 40129;
         public const uint QuadrupleSlap = 40191;
         public const uint QuadrupleSlapSecond = 40192;
-        public const uint MirrorMirror = 40179;
         public const uint AbsoluteZero = 40224;
-        public const uint EndlessIceAge = 40259;
-        public const uint HellsJudgment = 40265;
         public const uint BlackHalo = 40290;
         public const uint MemorysEnd = 40300;
         public const uint Materialization = 40246;
         public const uint MornAfah = 40304;
         public const uint PandorasBox = 40326;
         public const uint ParadiseLost = 40327;
-        public const uint HallowedRay = 40210;
         public const uint HallowedRayHit = 40211;
     }
 
@@ -419,7 +405,6 @@ public static class FruConstants
         public const uint WaterCountdown = 184;      // m0581trg_dice0h
         public const uint FrigidStone = 345;         // tag_ae5m_8s_0v
         public const uint LuminousHammer = 375;      // target_ae_s7k1
-        public const uint HallowedRay = 525;         // share_laser_5sec_0t
     }
 
     public static class VfxId
@@ -478,9 +463,7 @@ public static class FruConstants
         // Played by the Visions as Darklit Dragonsong goes off; what they show is UNVERIFIED.
         public const ushort GaiaDarklit = 3207;
         public const ushort RyneDarklit = 11415;
-        // mon_sp039, mon_sp013 and mon_sp014: the Usurper as the intermission ends, the Oracle as P3
-        // ends. UNVERIFIED what they show.
-        public const ushort UsurperIntermissionEnd = 3239;
+        // mon_sp013 and mon_sp014: the Oracle as P3 ends. UNVERIFIED what they show.
         public const ushort OracleP3EndFirst = 3213;
         public const ushort OracleP3EndSecond = 3214;
     }
