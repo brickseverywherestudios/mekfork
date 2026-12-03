@@ -66,6 +66,13 @@ public class FruFullFightTests
     }
 
     [Test]
+    public void TheEntranceBarrierIsTheZonesOwnOnly()
+    {
+        var barriers = Timeline(FruFullFightStart.P1, stopAt: 10f).Count(r => r["kind"] == "eobj_spawn" && r["id"] == "2007457");
+        Assert.That(barriers, Is.EqualTo(1));
+    }
+
+    [Test]
     public void ARecordedMarkerShowsOnThePartyMemberItIsSentTo()
     {
         var markers = Timeline(FruFullFightStart.P1, stopAt: 30f).Where(r => r["kind"] == "ac" && r["id"] == "0x22").ToList();

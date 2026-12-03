@@ -277,7 +277,10 @@ class Exporter:
             if op == ops["npc_spawn"]:
                 self.on_spawn(t, a, b)
             elif op == ops.get("object_spawn"):
-                self.on_object_spawn(t, a, b)
+                # Before the pull the server is resetting the zone (its entrance barrier, which the
+                # scenario's own zone-in spawns and opens); a player's ground effects are theirs.
+                if ms >= self.zero and u32(b, 0x14) >> 28 != PLAYER:
+                    self.on_object_spawn(t, a, b)
             elif op == ops["despawn"]:
                 self.on_despawn(t, u32(b, 4))
             elif op == ops["cast"]:
