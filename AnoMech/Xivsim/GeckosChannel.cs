@@ -93,8 +93,8 @@ internal sealed class GeckosChannel : IDisposable
             await Task.Delay(20);
         var answer = peer.createAnswer();
         await peer.setLocalDescription(answer);
-        answerSdp = answer.sdp;
-        var body = JsonSerializer.Serialize(new { type = "answer", sdp = answer.sdp });
+        answerSdp = BrowserShaped(answer.sdp);
+        var body = JsonSerializer.Serialize(new { type = "answer", sdp = answerSdp });
         using (var posted = await http.PostAsync($"{baseUrl}/connections/{connectionId}/remote-description",
                    new StringContent(body, Encoding.UTF8, "application/json")))
         {
@@ -110,6 +110,22 @@ internal sealed class GeckosChannel : IDisposable
         {
             throw new TimeoutException($"no connection after {timeout.TotalSeconds:0} s: {Stage()}");
         }
+    }
+
+    // The answer as a browser writes it: xivsim's server ignores the checks of a SIPSorcery answer
+    // as written (UNVERIFIED which of its differences matters), and answers Firefox's.
+    private static string BrowserShaped(string sdp)
+    {
+        var lines = new List<string>();
+        foreach (var raw in sdp.Split('\n'))
+        {
+            var line = raw.TrimEnd('\r');
+            if (line.Length == 0 || line.StartsWith("a=group:BUNDLE")) continue;
+            if (line.StartsWith("a=ice-options:")) line = "a=ice-options:trickle";
+            lines.Add(line);
+            if (line.StartsWith("a=mid:")) lines.Add("a=sendrecv");
+        }
+        return string.Join("\r\n", lines) + "\r\n";
     }
 
     // The server trickles its ICE candidates; the browser client polls for them on a backoff.
