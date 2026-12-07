@@ -27,6 +27,9 @@ internal sealed class XivsimMirror : IScenario
     private const uint SlowColor = 0x6C3BAA;
     private const byte DragonSpawnScale = 8;
     private const uint PuddleArg2Base = 0x50;
+    private const float PuddleTakenWithin = 3f;
+    private const float PuddleFadeOut = 3.3f;
+    private const int WyrmfangBuff = 116;
 
     // xivsim's buff ids against the game's statuses.
     // UNVERIFIED: 109 Light Share as Unholy Darkness; 105-108 have not been seen in a room yet.
@@ -59,6 +62,7 @@ internal sealed class XivsimMirror : IScenario
     private readonly Dictionary<int, SimEnemy> heads = new();
     private readonly Dictionary<int, SimTether> tethers = new();
     private uint puddlesDropped;
+    private readonly List<(Vector3 At, SimEventObject? Visual)> puddles = [];
 
     public void Run(SimWorld worldParam, int? selectedAi)
     {
@@ -69,6 +73,7 @@ internal sealed class XivsimMirror : IScenario
         heads.Clear();
         tethers.Clear();
         puddlesDropped = 0;
+        puddles.Clear();
         oracle = null;
         Attach(Plugin.Xivsim.Client);
         world.Events.Add(RunsUntilStopped, () => { });
@@ -289,7 +294,22 @@ internal sealed class XivsimMirror : IScenario
             TargetableStatus = 5,
             Arg2 = (PuddleArg2Base + puddlesDropped++ % 4) << 16 | 3,
         });
-        world.Events.Add(seconds, () => puddle?.Despawn());
+        var entry = (at, puddle);
+        puddles.Add(entry);
+        world.Events.Add(seconds, () =>
+        {
+            if (puddles.Remove(entry)) puddle?.Despawn();
+        });
+    }
+
+    // xivsim's Wyrmfang going while this player stands in a puddle is the puddle being taken.
+    private void TakePuddle()
+    {
+        if (world.Party.Player is not { } me) return;
+        var taken = puddles.Where(p => Vector3.Distance(p.At, me.Position) <= PuddleTakenWithin).OrderBy(p => Vector3.Distance(p.At, me.Position)).FirstOrDefault();
+        if (!puddles.Remove(taken)) return;
+        taken.Visual?.DirectorEObjMod(7);
+        world.Events.Add(PuddleFadeOut, () => taken.Visual?.Despawn());
     }
 
     private void OnTether(JsonNode data)
@@ -301,7 +321,8 @@ internal sealed class XivsimMirror : IScenario
         var seconds = (data["l"]?.GetValue<int>() ?? 0) / 1000f;
         var id = data["i"]!.GetValue<int>();
         RemoveTether(id);
-        tethers[id] = world.Tether(from, to, tetherId.Value, seconds);
+        // An actor holds one tether, so Gaia's several hang off the other ends, as in the game.
+        tethers[id] = world.Tether(to, from, tetherId.Value, seconds);
         foreach (var end in new[] { data["s"]!, data["t"]! })
             if (hourglassSlots.TryGetValue(end.GetValue<int>(), out var slot)) SetHourglassScenery(MapEffect.RelativityHourglassFlowing, slot);
     }
@@ -363,7 +384,10 @@ internal sealed class XivsimMirror : IScenario
 
     private void OnBuffExpired(JsonNode data)
     {
-        if (IsMe(data["p"]) && Statuses.TryGetValue(data["i"]!.GetValue<int>(), out var status)) world.Party.Player?.RemoveStatus(status);
+        if (!IsMe(data["p"])) return;
+        var buff = data["i"]!.GetValue<int>();
+        if (Statuses.TryGetValue(buff, out var status)) world.Party.Player?.RemoveStatus(status);
+        if (buff == WyrmfangBuff) TakePuddle();
     }
 
     private void OnDamage(JsonNode data)
@@ -400,6 +424,8 @@ internal sealed class XivsimMirror : IScenario
     private void Clear()
     {
         foreach (var id in tethers.Keys.ToList()) RemoveTether(id);
+        foreach (var (_, visual) in puddles) visual?.Despawn();
+        puddles.Clear();
         foreach (var head in heads.Values) head.Despawn();
         heads.Clear();
         foreach (var id in enemies.Keys.ToList()) Remove(id);
