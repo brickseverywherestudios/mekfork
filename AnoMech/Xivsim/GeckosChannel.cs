@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
@@ -27,6 +28,8 @@ internal sealed class GeckosChannel : IDisposable
     private const int ReliableSends = 10;
     private static readonly TimeSpan ReliableInterval = TimeSpan.FromMilliseconds(150);
     private static readonly TimeSpan ReliableMemory = TimeSpan.FromSeconds(15);
+    // Only for the connection report: its answer shows whether any UDP reply reaches this process.
+    private const string StunProbe = "stun:stun.l.google.com:19302";
     private const string IdAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 
     private readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(10) };
@@ -40,6 +43,7 @@ internal sealed class GeckosChannel : IDisposable
     private string? offerSdp;
     private readonly ConcurrentQueue<string> serverCandidates = new();
     private RTCDtlsTransportInfo? dtls;
+    private RTCIceCandidate? publicCandidate;
 
     static GeckosChannel() => WebRtcLog.Install();
 
@@ -57,7 +61,13 @@ internal sealed class GeckosChannel : IDisposable
         connectionId = offer.RootElement.GetProperty("id").GetString() ?? throw new InvalidOperationException("geckos: no connection id");
         var sdp = offerSdp = offer.RootElement.GetProperty("localDescription").GetProperty("sdp").GetString();
 
-        peer = new RTCPeerConnection(new RTCConfiguration());
+        // IPv4 only, as xivsim's servers offer no IPv6 candidates.
+        peer = new RTCPeerConnection(new RTCConfiguration
+        {
+            X_BindAddress = IPAddress.Any,
+            iceServers = [new RTCIceServer { urls = StunProbe }],
+        });
+        peer.onicecandidate += c => { if (c.type == RTCIceCandidateType.srflx) publicCandidate = c; };
         var opened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         peer.ondatachannel += dc =>
         {
@@ -136,7 +146,8 @@ internal sealed class GeckosChannel : IDisposable
             var pairs = peer.GetRtpChannel().GetChecklistSnapshot();
             var offered = offerSdp?.Split('\n').Count(l => l.StartsWith("a=candidate")) ?? 0;
             return $"ICE {ice}, {offered + serverCandidates.Count} server candidates, {pairs.Sum(p => p.ChecksSent)} checks sent, "
-                   + $"{pairs.Sum(p => p.ResponsesReceived)} answered, {pairs.Sum(p => p.RequestsReceived)} checks from the server";
+                   + $"{pairs.Sum(p => p.ResponsesReceived)} answered, {pairs.Sum(p => p.RequestsReceived)} checks from the server, "
+                   + $"public STUN {(publicCandidate is null ? "unanswered" : "answered")}";
         }
         if (dtls is not { State: RTCDtlsTransportState.connected })
             return $"ICE connected, DTLS {dtls?.State.ToString() ?? "not started"}{(dtls?.Reason is { } r ? $" ({r})" : "")}";
@@ -153,6 +164,7 @@ internal sealed class GeckosChannel : IDisposable
         if (peer is not null)
         {
             text.AppendLine($"ICE {peer.iceConnectionState}, gathering {peer.iceGatheringState}, peer {peer.connectionState}, DTLS {dtls?.ToString() ?? "not started"}, SCTP {peer.sctp?.state.ToString() ?? "-"}");
+            text.AppendLine($"Public STUN ({StunProbe}): {(publicCandidate is { } mine ? $"answered, we are {mine.address}:{mine.port}" : "no answer")}");
             text.AppendLine("Our candidates:");
             foreach (var c in peer.GetRtpChannel().Candidates) text.AppendLine($"  {c}");
             text.AppendLine("Candidate pairs:");
