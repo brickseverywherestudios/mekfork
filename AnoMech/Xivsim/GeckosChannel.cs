@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -70,6 +71,7 @@ internal sealed class GeckosChannel : IDisposable
             X_BindAddress = IPAddress.Any,
             iceServers = [new RTCIceServer { urls = StunProbe }],
         });
+        LikeABrowser(peer.GetRtpChannel());
         peer.onicecandidate += c => { if (c.type == RTCIceCandidateType.srflx) publicCandidate = c; };
         var opened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         peer.ondatachannel += dc =>
@@ -111,6 +113,31 @@ internal sealed class GeckosChannel : IDisposable
             throw new TimeoutException($"no connection after {timeout.TotalSeconds:0} s: {Stage()}");
         }
     }
+
+    // xivsim's server drops SIPSorcery's ICE checks unanswered and answers Firefox's. Two things
+    // differ that SIPSorcery doesn't let us configure, so they're overwritten before any check:
+    // its 4-character ufrag (browsers use 8 or more), and its PRIORITY, which it writes
+    // little-endian; a priority whose four bytes are equal reads the same either way. UNVERIFIED
+    // which of the two the server minds.
+    private const uint SymmetricHostPriority = 0x7E7E7E7E;
+
+    private static void LikeABrowser(RtpIceChannel ice)
+    {
+        const BindingFlags Fields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        typeof(RtpIceChannel).GetField(nameof(RtpIceChannel.LocalIceUser), Fields)!.SetValue(ice, RandomHex(8));
+        typeof(RtpIceChannel).GetField(nameof(RtpIceChannel.LocalIcePassword), Fields)!.SetValue(ice, RandomHex(32));
+        if (typeof(RtpIceChannel).GetField("_localChecklistCandidate", Fields)?.GetValue(ice) is RTCIceCandidate host)
+        {
+            host.priority = SymmetricHostPriority;
+            host.usernameFragment = ice.LocalIceUser;
+        }
+        else
+        {
+            DiagnosticLog.Warn("[Xivsim] SIPSorcery's local ICE candidate wasn't found; its checks keep their own priority.");
+        }
+    }
+
+    private static string RandomHex(int length) => Convert.ToHexString(RandomNumberGenerator.GetBytes(length / 2)).ToLowerInvariant();
 
     // The answer as a browser writes it: xivsim's server ignores the checks of a SIPSorcery answer
     // as written (UNVERIFIED which of its differences matters), and answers Firefox's.
