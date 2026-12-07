@@ -7,7 +7,8 @@ namespace AnoMech.Xivsim;
 
 // SIPSorcery's own log, kept for the connection report: its latest lines in memory, a run of
 // identical lines (an unanswered ICE check, resent every 500 ms) collapsed to one, and its
-// warnings in the Dalamud log. SIPSorcery takes a logger once per type, so this has to be
+// errors in the Dalamud log. Not its warnings: a healthy xivsim connection logs a steady stream of
+// duplicate SCTP chunks, which the receiver drops. SIPSorcery takes a logger once per type, so this has to be
 // installed before any SIPSorcery type is first used.
 internal sealed class WebRtcLog : ILoggerFactory
 {
@@ -51,7 +52,7 @@ internal sealed class WebRtcLog : ILoggerFactory
 
     private void Add(string category, LogLevel level, string text)
     {
-        if (level >= LogLevel.Warning) DiagnosticLog.Warn($"[Xivsim/WebRTC] {category}: {text}");
+        if (level >= LogLevel.Error) DiagnosticLog.Warn($"[Xivsim/WebRTC] {category}: {text}");
         var line = $"{level} {category}: {text}";
         lock (lines)
         {

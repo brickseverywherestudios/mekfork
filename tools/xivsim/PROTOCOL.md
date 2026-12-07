@@ -21,8 +21,13 @@ to change without notice.
   - Anything else is a raw message: xivsim's pipe player updates.
   - A reliable message is `{"<event>": {"MESSAGE": data, "RELIABLE": 1, "ID": "<24 chars>"}}`, sent 10
     times 150 ms apart. The receiver drops the repeats by `ID`.
+- xivsim's server runs libdatachannel on libnice (its offer has no `ice2` option, and it opens a new
+  port for each connection). It drops SIPSorcery's ICE checks without answering, so AnoMech
+  overwrites two things SIPSorcery doesn't expose: its 4-character ufrag (browsers use 8) and its
+  PRIORITY, which it writes little-endian. Which of the two the server minds is unknown.
 - In AnoMech this is `AnoMech/Xivsim/GeckosChannel.cs`, on SIPSorcery. It is tested against
-  `@geckos.io/server` 3.1 (`fake-server.mjs`).
+  `@geckos.io/server` 3.1 (`fake-server.mjs`); older geckos and a libnice build of
+  node-datachannel accept it too.
 
 ## Joining a room
 
