@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
@@ -36,6 +37,11 @@ internal sealed class GeckosChannel : IDisposable
     private RTCDataChannel? channel;
     private string? baseUrl;
     private string? connectionId;
+    private string? offerSdp;
+    private readonly ConcurrentQueue<string> serverCandidates = new();
+    private RTCDtlsTransportInfo? dtls;
+
+    static GeckosChannel() => WebRtcLog.Install();
 
     public bool IsOpen => channel?.readyState == RTCDataChannelState.open;
     public event Action? Closed;
@@ -44,11 +50,12 @@ internal sealed class GeckosChannel : IDisposable
     public async Task ConnectAsync(string url, string port, TimeSpan timeout)
     {
         baseUrl = $"{url.TrimEnd('/')}:{port}{Route}";
+        WebRtcLog.Clear();
         using var offerResponse = await http.PostAsync($"{baseUrl}/connections", new StringContent("", Encoding.UTF8, "application/json"));
         offerResponse.EnsureSuccessStatusCode();
         using var offer = JsonDocument.Parse(await offerResponse.Content.ReadAsStringAsync());
         connectionId = offer.RootElement.GetProperty("id").GetString() ?? throw new InvalidOperationException("geckos: no connection id");
-        var sdp = offer.RootElement.GetProperty("localDescription").GetProperty("sdp").GetString();
+        var sdp = offerSdp = offer.RootElement.GetProperty("localDescription").GetProperty("sdp").GetString();
 
         peer = new RTCPeerConnection(new RTCConfiguration());
         var opened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -60,6 +67,7 @@ internal sealed class GeckosChannel : IDisposable
             dc.onclose += () => Closed?.Invoke();
             if (dc.readyState == RTCDataChannelState.open) opened.TrySetResult();
         };
+        peer.ondtlsstatechange += info => dtls = info;
         peer.onconnectionstatechange += state =>
         {
             if (state is RTCPeerConnectionState.failed or RTCPeerConnectionState.closed) Closed?.Invoke();
@@ -73,7 +81,14 @@ internal sealed class GeckosChannel : IDisposable
                    new StringContent(body, Encoding.UTF8, "application/json")))
             posted.EnsureSuccessStatusCode();
         _ = FetchCandidatesAsync();
-        await opened.Task.WaitAsync(timeout);
+        try
+        {
+            await opened.Task.WaitAsync(timeout);
+        }
+        catch (TimeoutException)
+        {
+            throw new TimeoutException($"no connection after {timeout.TotalSeconds:0} s: {Stage()}");
+        }
     }
 
     // The server trickles its ICE candidates; the browser client polls for them on a backoff.
@@ -88,12 +103,16 @@ internal sealed class GeckosChannel : IDisposable
                 var json = await http.GetStringAsync($"{baseUrl}/connections/{connectionId}/additional-candidates", closing.Token);
                 using var candidates = JsonDocument.Parse(json);
                 foreach (var c in candidates.RootElement.EnumerateArray())
+                {
+                    var candidate = c.GetProperty("candidate").GetString();
+                    serverCandidates.Enqueue(candidate ?? "");
                     peer?.addIceCandidate(new RTCIceCandidateInit
                     {
-                        candidate = c.GetProperty("candidate").GetString(),
+                        candidate = candidate,
                         sdpMid = c.TryGetProperty("sdpMid", out var mid) ? mid.GetString() : "0",
                         sdpMLineIndex = 0,
                     });
+                }
             }
             catch (OperationCanceledException)
             {
@@ -104,6 +123,48 @@ internal sealed class GeckosChannel : IDisposable
                 DiagnosticLog.Warn($"[Xivsim] Fetching ICE candidates failed: {e.Message}");
             }
         }
+    }
+
+    // Where the connection got to, for a failure message: ICE (did the server answer our checks?),
+    // then DTLS, then the server's data channel.
+    public string Stage()
+    {
+        if (peer is null) return "signaling didn't finish";
+        var ice = peer.iceConnectionState;
+        if (ice != RTCIceConnectionState.connected)
+        {
+            var pairs = peer.GetRtpChannel().GetChecklistSnapshot();
+            var offered = offerSdp?.Split('\n').Count(l => l.StartsWith("a=candidate")) ?? 0;
+            return $"ICE {ice}, {offered + serverCandidates.Count} server candidates, {pairs.Sum(p => p.ChecksSent)} checks sent, "
+                   + $"{pairs.Sum(p => p.ResponsesReceived)} answered, {pairs.Sum(p => p.RequestsReceived)} checks from the server";
+        }
+        if (dtls is not { State: RTCDtlsTransportState.connected })
+            return $"ICE connected, DTLS {dtls?.State.ToString() ?? "not started"}{(dtls?.Reason is { } r ? $" ({r})" : "")}";
+        if (channel is null) return $"ICE and DTLS connected, SCTP {peer.sctp?.state.ToString() ?? "not started"}, no data channel from the server";
+        return $"data channel {channel.readyState}";
+    }
+
+    // Everything known about the connection attempt, for a bug report. Holds no room password.
+    public string Report()
+    {
+        var text = new StringBuilder();
+        text.AppendLine($"xivsim connection to {baseUrl ?? "-"}");
+        text.AppendLine($"Stage: {Stage()}");
+        if (peer is not null)
+        {
+            text.AppendLine($"ICE {peer.iceConnectionState}, gathering {peer.iceGatheringState}, peer {peer.connectionState}, DTLS {dtls?.ToString() ?? "not started"}, SCTP {peer.sctp?.state.ToString() ?? "-"}");
+            text.AppendLine("Our candidates:");
+            foreach (var c in peer.GetRtpChannel().Candidates) text.AppendLine($"  {c}");
+            text.AppendLine("Candidate pairs:");
+            foreach (var p in peer.GetRtpChannel().GetChecklistSnapshot()) text.AppendLine($"  {p}");
+        }
+        text.AppendLine("Server candidates (trickled):");
+        foreach (var c in serverCandidates) text.AppendLine($"  {c}");
+        text.AppendLine("Server offer:");
+        foreach (var line in (offerSdp ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries)) text.AppendLine($"  {line.TrimEnd('\r')}");
+        text.AppendLine("WebRTC log:");
+        foreach (var line in WebRtcLog.Recent) text.AppendLine($"  {line}");
+        return text.ToString();
     }
 
     private void Receive(string text)

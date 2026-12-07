@@ -91,7 +91,9 @@ internal sealed class XivsimWindow : Window
 
     private void DrawStatus(XivsimClient client)
     {
-        ImGui.TextUnformatted($"Status: {client.Status}{(client.Failure is { } f ? $" ({f})" : "")}");
+        ImGui.TextWrapped($"Status: {client.Status}{(client.Failure is { } f ? $" ({f})" : "")}");
+        if (ImGui.SmallButton("Copy diagnostics")) ImGui.SetClipboardText(client.ConnectionReport());
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Copies how the connection went (addresses, WebRTC log) to paste in a bug report. Holds no room password.");
         ImGui.TextUnformatted($"Seat {client.PlayerId?.ToString() ?? "-"}, map {client.Map ?? "-"}, latency {client.LatencyMs?.ToString() ?? "-"} ms, "
                               + $"clock {(client.ClockDeltaMs is { } d ? $"{d:+0;-0} ms" : "syncing")}");
         ImGui.TextDisabled(bridge.UsesArena

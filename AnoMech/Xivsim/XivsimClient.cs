@@ -93,8 +93,11 @@ internal sealed class XivsimClient : IDisposable
         {
             Status = XivsimStatus.Failed;
             Failure = e.Message;
+            DiagnosticLog.Info($"[Xivsim] Join failed: {e.Message}{Environment.NewLine}{channel.Report()}");
         }
     }
+
+    public string ConnectionReport() => channel.Report();
 
     public long LocalEpochMs => (epochAtStartMs ??= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - clock.ElapsedMilliseconds) + clock.ElapsedMilliseconds;
     public long ServerNowMs => LocalEpochMs - (ClockDeltaMs ?? 0);
