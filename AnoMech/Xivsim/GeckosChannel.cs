@@ -27,6 +27,7 @@ internal sealed class GeckosChannel : IDisposable
     private const string Route = "/.wrtc/v2";
     private const int ReliableSends = 10;
     private static readonly TimeSpan ReliableInterval = TimeSpan.FromMilliseconds(150);
+    private static readonly TimeSpan GatheringWait = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan ReliableMemory = TimeSpan.FromSeconds(15);
     // Only for the connection report: its answer shows whether any UDP reply reaches this process.
     private const string StunProbe = "stun:stun.l.google.com:19302";
@@ -41,6 +42,8 @@ internal sealed class GeckosChannel : IDisposable
     private string? baseUrl;
     private string? connectionId;
     private string? offerSdp;
+    private string? answerSdp;
+    private string? answerReply;
     private readonly ConcurrentQueue<string> serverCandidates = new();
     private RTCDtlsTransportInfo? dtls;
     private RTCIceCandidate? publicCandidate;
@@ -84,12 +87,20 @@ internal sealed class GeckosChannel : IDisposable
         };
         var set = peer.setRemoteDescription(new RTCSessionDescriptionInit { type = RTCSdpType.offer, sdp = sdp });
         if (set != SetDescriptionResultEnum.OK) throw new InvalidOperationException($"geckos: offer refused ({set})");
+        // Our public address, from STUN, goes in the answer so the server can also check towards us.
+        var gathering = System.Diagnostics.Stopwatch.StartNew();
+        while (peer.iceGatheringState != RTCIceGatheringState.complete && gathering.Elapsed < GatheringWait)
+            await Task.Delay(20);
         var answer = peer.createAnswer();
         await peer.setLocalDescription(answer);
+        answerSdp = answer.sdp;
         var body = JsonSerializer.Serialize(new { type = "answer", sdp = answer.sdp });
         using (var posted = await http.PostAsync($"{baseUrl}/connections/{connectionId}/remote-description",
                    new StringContent(body, Encoding.UTF8, "application/json")))
+        {
+            answerReply = $"{(int)posted.StatusCode} {await posted.Content.ReadAsStringAsync()}";
             posted.EnsureSuccessStatusCode();
+        }
         _ = FetchCandidatesAsync();
         try
         {
@@ -174,6 +185,8 @@ internal sealed class GeckosChannel : IDisposable
         foreach (var c in serverCandidates) text.AppendLine($"  {c}");
         text.AppendLine("Server offer:");
         foreach (var line in (offerSdp ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries)) text.AppendLine($"  {line.TrimEnd('\r')}");
+        text.AppendLine($"Our answer (server replied {answerReply ?? "-"}):");
+        foreach (var line in (answerSdp ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries)) text.AppendLine($"  {line.TrimEnd('\r')}");
         text.AppendLine("WebRTC log:");
         foreach (var line in WebRtcLog.Recent) text.AppendLine($"  {line}");
         return text.ToString();
