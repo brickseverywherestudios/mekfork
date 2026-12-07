@@ -1,0 +1,411 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using System.Text.Json.Nodes;
+using AnoMech.Core;
+using AnoMech.Core.EnemyActions;
+using AnoMech.Core.Game;
+using AnoMech.Core.Game.Ai;
+using AnoMech.Core.SimObjects;
+using AnoMech.Scenarios;
+using AnoMech.Scenarios.Fru;
+using static AnoMech.Scenarios.Fru.FruConstants;
+using Actions = AnoMech.Scenarios.Fru.FruActions;
+
+namespace AnoMech.Xivsim;
+
+// The xivsim room drawn in FRU's P4 arena as the game would draw Crystallize Time. Nothing here
+// decides anything: what spawns, when it casts, where it hits and what it does to this player all
+// come from the room, and the casts carry no effects, so xivsim alone says who got hit.
+internal sealed class XivsimMirror : IScenario
+{
+    private const float ArenaRadius = 5f;
+    private const float RunsUntilStopped = 24 * 3600f;
+    private const int LethalPotency = 999999;
+    private const uint QuickenColor = 0xFFFF00;
+    private const uint SlowColor = 0x6C3BAA;
+    private const byte DragonSpawnScale = 8;
+    private const uint PuddleArg2Base = 0x50;
+
+    // xivsim's buff ids against the game's statuses.
+    // UNVERIFIED: 109 Light Share as Unholy Darkness; 105-108 have not been seen in a room yet.
+    private static readonly Dictionary<int, ushort> Statuses = new()
+    {
+        [8] = StatusId.MagicVulnerabilityUp,
+        [105] = StatusId.DarkEruptionWaiting,
+        [106] = StatusId.CrystallizeReturnWaiting,
+        [107] = StatusId.DarkBlizzardWaiting,
+        [108] = StatusId.DarkWaterWaiting,
+        [109] = StatusId.UnholyDarknessWaiting,
+        [112] = StatusId.Return,
+        [113] = StatusId.Stun,
+        [114] = StatusId.DarkAeroWaiting,
+        [115] = StatusId.Wyrmclaw,
+        [116] = StatusId.Wyrmfang,
+    };
+
+    public string Name => "xivsim room";
+    public IPhase Phase => FruZone.P4;
+    public bool SupportsSolo => true;
+    public IReadOnlyList<IScenarioAi> AiStrats => [];
+
+    private readonly Queue<(string Event, JsonNode? Data)> inbox = new();
+    private SimWorld world = null!;
+    private XivsimClient? client;
+    private SimEnemy? oracle;
+    private readonly Dictionary<int, SimEnemy> enemies = new();
+    private readonly Dictionary<int, int> hourglassSlots = new();
+    private readonly Dictionary<int, SimEnemy> heads = new();
+    private readonly Dictionary<int, SimTether> tethers = new();
+    private uint puddlesDropped;
+
+    public void Run(SimWorld worldParam, int? selectedAi)
+    {
+        world = worldParam;
+        inbox.Clear();
+        enemies.Clear();
+        hourglassSlots.Clear();
+        heads.Clear();
+        tethers.Clear();
+        puddlesDropped = 0;
+        oracle = null;
+        Attach(Plugin.Xivsim.Client);
+        world.Events.Add(RunsUntilStopped, () => { });
+    }
+
+    private void Attach(XivsimClient? next)
+    {
+        if (ReferenceEquals(client, next)) return;
+        if (client is not null) client.Received -= OnReceived;
+        client = next;
+        if (client is not null) client.Received += OnReceived;
+    }
+
+    private void OnReceived(string eventName, JsonNode? data)
+    {
+        if (Plugin.Game.ActiveScenario != this)
+        {
+            Attach(null);
+            return;
+        }
+        inbox.Enqueue((eventName, data?.DeepClone()));
+    }
+
+    public void Tick(float delta, float elapsed)
+    {
+        Attach(Plugin.Xivsim.Client);
+        if (client is null) return;
+        while (inbox.TryDequeue(out var message))
+        {
+            try
+            {
+                Handle(message.Event, message.Data);
+            }
+            catch (Exception e)
+            {
+                DiagnosticLog.Warn($"[XivsimMirror] {message.Event} not shown: {e.Message}");
+            }
+        }
+        SyncEnemies();
+    }
+
+    private void Handle(string eventName, JsonNode? data)
+    {
+        switch (eventName)
+        {
+            case "newEnemyAbility": OnAbility(data!); break;
+            case "newTether": OnTether(data!); break;
+            case "tetherExpired": RemoveTether(data!["i"]!.GetValue<int>()); break;
+            case "newOrb": OnOrb(data!); break;
+            case "orbExpired": RemoveHead(data!["i"]!.GetValue<int>()); break;
+            case "enemiesUpdate": MoveHeads(data!.AsArray()); break;
+            case "hideEnemy": SetShown(data!["i"]!.GetValue<int>(), false); break;
+            case "showEnemy": SetShown(data!["i"]!.GetValue<int>(), true); break;
+            case "buff": OnBuff(data!); break;
+            case "buffExpired": OnBuffExpired(data!); break;
+            case "playerDamageTaken": OnDamage(data!); break;
+            case "akb": OnPush(data!); break;
+            case "rkb": OnPushAway(data!); break;
+            case "overridePosition": OnOverridePosition(data!); break;
+            case "reset": Clear(); break;
+        }
+    }
+
+    private bool IsMe(JsonNode? id) => id is not null && client?.PlayerId == id.GetValue<int>();
+
+    private static Vector3 ToArena(float x, float z) => XivsimSpace.ToArena(new Vector2(x, z));
+
+    private static Vector3 ToArena(JsonNode node, string x = "x", string z = "z")
+        => ToArena(node[x]!.GetValue<float>(), node[z]!.GetValue<float>());
+
+    private float SecondsUntil(long serverMs) => MathF.Max(0f, (serverMs - client!.ServerNowMs) / 1000f);
+
+    private void SyncEnemies()
+    {
+        foreach (var (id, xivsim) in client!.Enemies)
+        {
+            if (enemies.TryGetValue(id, out var spawned))
+            {
+                var at = XivsimSpace.ToArena(xivsim.Position);
+                if (Vector3.Distance(spawned.Position, at) > 0.05f) spawned.SetPosition(at);
+                continue;
+            }
+            if (xivsim.Position.Length() > ArenaRadius) continue;
+            if (Spawn(xivsim) is { } enemy) enemies[id] = enemy;
+        }
+        foreach (var id in enemies.Keys.Where(id => !client.Enemies.ContainsKey(id)).ToList()) Remove(id);
+    }
+
+    private SimEnemy? Spawn(XivsimEnemy xivsim)
+    {
+        var at = XivsimSpace.ToArena(xivsim.Position);
+        switch (xivsim.Name)
+        {
+            case "Gaia":
+                oracle = world.SpawnEnemy(new EnemySpawnConfig(
+                    BNpcBaseId: BNpcBaseId.OracleP4,
+                    NameId: BNpcNameId.Oracle,
+                    Level: Level,
+                    Targetable: true,
+                    EnemyList: EnemyListMode.OnlyWhenVisible,
+                    Placement: new Placement(at, MathF.PI),
+                    LayoutId: LayoutId.OracleP4,
+                    Appearance: Appearance.Oracle));
+                return oracle;
+            case "Hourglass":
+                var slot = HourglassSlot(at);
+                hourglassSlots[xivsim.Id] = slot;
+                SetHourglassScenery(MapEffect.RelativityHourglassShow, slot);
+                return world.SpawnEnemy(new EnemySpawnConfig(
+                    BNpcBaseId: BNpcBaseId.SorrowsHourglassP4,
+                    NameId: BNpcNameId.SorrowsHourglass,
+                    Level: Level,
+                    Placement: new Placement(at, MathF.Atan2(-at.X, -at.Z)),
+                    LayoutId: LayoutId.CrystallizeHourglass));
+            case "Crystal2":
+                return world.SpawnEnemy(new EnemySpawnConfig(
+                    BNpcBaseId: BNpcBaseId.FragmentOfFate,
+                    NameId: BNpcNameId.FragmentOfFate,
+                    Level: Level,
+                    Targetable: true,
+                    EnemyList: EnemyListMode.Never,
+                    Placement: new Placement(at, 0f),
+                    DisplayFlags: 0x40003,
+                    LayoutId: LayoutId.FragmentOfFate,
+                    IsHostile: false,
+                    Statuses: [new(StatusId.Incurable)]));
+            default:
+                return null;
+        }
+    }
+
+    // The game's hourglass slots run clockwise from the north.
+    private static int HourglassSlot(Vector3 at)
+    {
+        var slot = (int)MathF.Round(MathF.Atan2(at.X, -at.Z) / (MathF.PI / 3f));
+        return (slot % 6 + 6) % 6;
+    }
+
+    private void SetHourglassScenery(uint state, int slot) => world.Map.AddEffect(state, (byte)(MapEffect.CrystallizeFirstHourglass + slot));
+
+    private void Remove(int id)
+    {
+        if (!enemies.Remove(id, out var enemy)) return;
+        if (hourglassSlots.Remove(id, out var slot)) SetHourglassScenery(MapEffect.HourglassHide, slot);
+        if (enemy == oracle) oracle = null;
+        enemy.Despawn();
+    }
+
+    private void SetShown(int id, bool shown)
+    {
+        if (!enemies.TryGetValue(id, out var enemy) || enemy != oracle) return;
+        enemy.PlayActionTimeline(shown ? TimelineId.OracleShow : TimelineId.OracleHide);
+        enemy.SetTargetable(shown);
+    }
+
+    private void OnAbility(JsonNode data)
+    {
+        var name = data["name"]?.GetValue<string>() ?? "";
+        var castSeconds = data["castTime"]!.GetValue<int>() / 1000f;
+        var endsMs = data["castStart"]!.GetValue<long>() + data["castTime"]!.GetValue<int>();
+        var remaining = SecondsUntil(endsMs);
+        var shape = data["shape"]!;
+        enemies.TryGetValue(data["enemyId"]!.GetValue<int>(), out var caster);
+        var sticky = data["sticky"] is { } s && s.GetValueKind() == System.Text.Json.JsonValueKind.Number ? s.GetValue<int>() : (int?)null;
+        switch (name)
+        {
+            case "Crystallize Time":
+                world.Map.SetWeather(WeatherId.TimeStop, 0f);
+                world.Map.AddEffect(MapEffect.FreezeFloor, MapEffect.OracleStage);
+                oracle?.Cast(Shown(Actions.CrystallizeTimeOracle, remaining));
+                break;
+            case "Maelstrom":
+                if (caster is null) break;
+                if (hourglassSlots.TryGetValue(data["enemyId"]!.GetValue<int>(), out var slot))
+                    SetHourglassScenery(MapEffect.RelativityHourglassEmptying, slot);
+                caster.Cast(Shown(Actions.Maelstrom, remaining));
+                break;
+            case "Tidal Light":
+                var from = ToArena(shape);
+                var toward = ToArena(shape, "targetX", "targetZ") - from;
+                var first = castSeconds > 2f;
+                oracle?.CastFromHelper(Shown(first ? Actions.TidalLightFirst : Actions.TidalLightRest, remaining),
+                    at: new Placement(from, MathF.Atan2(toward.X, toward.Z)));
+                break;
+            case "Dark Aero III":
+                if (IsMe(sticky is { } holder ? JsonValue.Create(holder) : null))
+                    world.Events.Add(remaining, () => { if (world.Party.Player is { } me) oracle?.CastFromHelper(Shown(Actions.DarkAero, 0f), me); });
+                break;
+            case "Rewind Drop":
+                if (sticky is { } dropper && IsMe(JsonValue.Create(dropper)))
+                    world.Events.Add(remaining, () => { if (world.Party.Player is { } me) world.PlaceGroundVfx(VfxId.ReturnMarker, me.Position); });
+                break;
+            case "Longing of the Lost":
+                var where = ToArena(shape);
+                if (data["persists"]?.GetValue<bool>() == true)
+                    DropPuddle(where, data["persistenceDuration"]?.GetValue<int>() / 1000f ?? 20f);
+                else if (heads.Values.MinBy(h => Vector3.DistanceSquared(h.Position, where)) is { } head)
+                    head.CastFromHelper(Shown(Actions.LongingOfTheLost, 0f), at: new Placement(where, head.Rotation));
+                break;
+            case "Spirit Taker":
+                if (castSeconds > 0f) oracle?.Cast(ActionId.SpiritTakerCast, animationLock: 0.2f);
+                else oracle?.CastFromHelper(Shown(Actions.SpiritTaker, 0f), at: new Placement(ToArena(shape), 0f));
+                break;
+        }
+    }
+
+    // The game's look of the action, with xivsim's timing and none of its effects.
+    private static EnemyAction Shown(EnemyAction action, float castSeconds)
+        => action with { Effects = [], Cast = action.Cast with { CastSecondsOverride = castSeconds } };
+
+    private void DropPuddle(Vector3 at, float seconds)
+    {
+        var puddle = world.SpawnEventObject(new EventObjectSpawnConfig
+        {
+            EObjId = EObjId.DragonPuddle,
+            Placement = new Placement(at, 0f),
+            EventId = DirectorEventId,
+            TargetableStatus = 5,
+            Arg2 = (PuddleArg2Base + puddlesDropped++ % 4) << 16 | 3,
+        });
+        world.Events.Add(seconds, () => puddle?.Despawn());
+    }
+
+    private void OnTether(JsonNode data)
+    {
+        var color = data["c"]!.GetValue<uint>();
+        ushort? tetherId = color switch { QuickenColor => TetherId.Quicken, SlowColor => TetherId.Slow, _ => null };
+        if (tetherId is null) return;
+        if (End(data["s"]!, data["st"]) is not { } from || End(data["t"]!, data["tt"]) is not { } to) return;
+        var seconds = (data["l"]?.GetValue<int>() ?? 0) / 1000f;
+        var id = data["i"]!.GetValue<int>();
+        RemoveTether(id);
+        tethers[id] = world.Tether(from, to, tetherId.Value, seconds);
+        foreach (var end in new[] { data["s"]!, data["t"]! })
+            if (hourglassSlots.TryGetValue(end.GetValue<int>(), out var slot)) SetHourglassScenery(MapEffect.RelativityHourglassFlowing, slot);
+    }
+
+    private SimCharacter? End(JsonNode id, JsonNode? kind)
+        => kind?.GetValue<string>() == "player"
+            ? IsMe(id) ? world.Party.Player : null
+            : enemies.GetValueOrDefault(id.GetValue<int>());
+
+    private void RemoveTether(int id)
+    {
+        if (tethers.Remove(id, out var tether)) tether.Despawn();
+    }
+
+    private void OnOrb(JsonNode data)
+    {
+        if (data["n"]?.GetValue<string>() != "Dragonhead") return;
+        var id = data["i"]!.GetValue<int>();
+        var at = ToArena(data);
+        RemoveHead(id);
+        if (world.SpawnEnemy(new EnemySpawnConfig(
+                BNpcBaseId: BNpcBaseId.DrachenWanderer,
+                NameId: BNpcNameId.DrachenWanderer,
+                Level: Level,
+                Placement: new Placement(at, 0f),
+                LayoutId: LayoutId.DrachenWanderer,
+                ModelScale: DragonSpawnScale)) is { } head)
+            heads[id] = head;
+    }
+
+    // A head is an orb on Gaia, so it moves with Gaia's updates.
+    private void MoveHeads(JsonArray update)
+    {
+        foreach (var enemy in update)
+        foreach (var orb in enemy?["o"]?.AsArray() ?? [])
+        {
+            if (orb is null || !heads.TryGetValue(orb["i"]!.GetValue<int>(), out var head)) continue;
+            var at = ToArena(orb);
+            var travel = at - head.Position;
+            if (travel.Length() < 0.05f) continue;
+            head.SetPosition(new Placement(at, MathF.Atan2(travel.X, travel.Z)));
+        }
+    }
+
+    private void RemoveHead(int id)
+    {
+        if (!heads.Remove(id, out var head)) return;
+        head.Cast(ActionId.DrachenWandererDisappear, animationLock: 4.1f);
+        world.Events.Add(4.2f, head.Despawn);
+    }
+
+    private void OnBuff(JsonNode data)
+    {
+        if (!IsMe(data["p"]) || !Statuses.TryGetValue(data["i"]!.GetValue<int>(), out var status)) return;
+        var seconds = SecondsUntil(data["c"]!.GetValue<long>() + data["d"]!.GetValue<int>());
+        world.Party.Player?.RemoveStatus(status);
+        world.Party.Player?.AddStatus(status, seconds);
+    }
+
+    private void OnBuffExpired(JsonNode data)
+    {
+        if (IsMe(data["p"]) && Statuses.TryGetValue(data["i"]!.GetValue<int>(), out var status)) world.Party.Player?.RemoveStatus(status);
+    }
+
+    private void OnDamage(JsonNode data)
+    {
+        if (!IsMe(data["id"]) || data["potency"]?.GetValueKind() != System.Text.Json.JsonValueKind.Number) return;
+        var potency = data["potency"]!.GetValue<int>();
+        var action = data["a"]?.GetValue<string>() ?? "something";
+        if (potency >= LethalPotency) Plugin.ToastGui.ShowError($"xivsim: {action} would have killed you");
+    }
+
+    // akb: pushed by (x, z) at s units per ms.
+    private void OnPush(JsonNode data)
+    {
+        if (world.Party.Player is not { } me) return;
+        var by = ToArena(data);
+        var distance = by.Length();
+        var speed = data["s"]!.GetValue<float>() * XivsimSpace.YalmsPerUnit * 1000f;
+        if (distance < 0.01f || speed <= 0f) return;
+        me.Push(MathF.Atan2(by.X, by.Z), distance, distance / speed);
+    }
+
+    // rkb: pushed f units away from (x, z) at s units per ms.
+    private void OnPushAway(JsonNode data)
+    {
+        if (world.Party.Player is not { } me) return;
+        var distance = data["f"]!.GetValue<float>() * XivsimSpace.YalmsPerUnit;
+        var speed = data["s"]!.GetValue<float>() * XivsimSpace.YalmsPerUnit * 1000f;
+        if (distance < 0.01f || speed <= 0f) return;
+        me.Push(ToArena(data), distance, distance / speed);
+    }
+
+    private void OnOverridePosition(JsonNode data) => world.Party.Player?.CarryTo(ToArena(data), TimelineId.Rewind);
+
+    private void Clear()
+    {
+        foreach (var id in tethers.Keys.ToList()) RemoveTether(id);
+        foreach (var head in heads.Values) head.Despawn();
+        heads.Clear();
+        foreach (var id in enemies.Keys.ToList()) Remove(id);
+        world.Map.SetWeather(WeatherId.Oracle, 0f);
+        world.Map.AddEffect(MapEffect.ThawFloor, MapEffect.OracleStage);
+        if (world.Party.Player is { } me)
+            foreach (var status in Statuses.Values) me.RemoveStatus(status);
+    }
+}

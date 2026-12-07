@@ -16,15 +16,18 @@ internal sealed class XivsimWindow : Window
     private const int LoggedMessages = 40;
 
     private readonly XivsimBridge bridge;
+    private readonly RunController runs;
     private readonly Queue<string> log = new();
     private string link = "";
     private string name = "";
     private string? linkError;
+    private string? startError;
     private XivsimClient? watched;
 
-    public XivsimWindow(XivsimBridge bridge) : base("AnoMech: xivsim###AnoMechXivsim")
+    public XivsimWindow(XivsimBridge bridge, RunController runs) : base("AnoMech: xivsim###AnoMechXivsim")
     {
         this.bridge = bridge;
+        this.runs = runs;
         SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(420, 300) };
     }
 
@@ -101,6 +104,7 @@ internal sealed class XivsimWindow : Window
             ImGui.SameLine();
             if (ImGui.SmallButton("Copy path")) ImGui.SetClipboardText(recorder.Path);
         }
+        DrawShowInGame(client);
         if (ImGui.SmallButton("Copy diagnostics")) ImGui.SetClipboardText(client.ConnectionReport());
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Copies how the connection went (addresses, WebRTC log) to paste in a bug report. Holds no room password.");
         ImGui.TextUnformatted($"Seat {client.PlayerId?.ToString() ?? "-"}, map {client.Map ?? "-"}, latency {client.LatencyMs?.ToString() ?? "-"} ms, "
@@ -108,6 +112,35 @@ internal sealed class XivsimWindow : Window
         ImGui.TextDisabled(bridge.UsesArena
             ? "Reporting your position in the arena."
             : "Not in an AnoMech zone: reporting your position from where you stood on joining.");
+    }
+
+    private void DrawShowInGame(XivsimClient client)
+    {
+        if (Plugin.Game.ActiveScenario is XivsimMirror)
+        {
+            ImGui.TextUnformatted("Showing the room in FRU's P4 arena.");
+            ImGui.SameLine();
+            if (ImGui.SmallButton("Stop")) runs.Leave();
+            return;
+        }
+        if (client.Status != XivsimStatus.Joined) return;
+        if (ImGui.Button("Show in game"))
+        {
+            var selection = new ScenarioSelection(new XivsimMirror(), null, 0, null, null);
+            if (runs.StartRefusal(selection, solo: true) is { } refusal) startError = refusal;
+            else
+            {
+                startError = null;
+                runs.Start(selection, solo: true);
+            }
+        }
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Opens FRU's P4 arena and shows what the room does there: hourglasses, dragon heads, tethers, AoEs, your debuffs and knockbacks. xivsim decides every hit.");
+        if (startError is not null)
+        {
+            ImGui.SameLine();
+            ImGui.TextColored(new Vector4(1f, 0.4f, 0.4f, 1f), startError);
+        }
     }
 
     private static void DrawPlayers(XivsimClient client)

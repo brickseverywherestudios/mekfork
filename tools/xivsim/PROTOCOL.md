@@ -59,8 +59,8 @@ States: 0 idle, 1 walk, 2 jump, 3 dead, 4 knockback, 5 trapped.
 - One xivsim unit is 4 yalms: maps are the game's models at quarter scale, and FRU's death wall is at
   radius 5.
 - The origin is the arena centre.
-- +z is the game's north: Crystallize Time spawns the dragon heads at (0, 3) and the crystal at
-  (0, 4). **Unverified:** that +x is the game's east (see `XivsimSpace`).
+- +z is the game's north (Crystallize Time spawns the dragon heads at (0, 3) and the crystal at
+  (0, 4)) and +x the game's west.
 - (100, 100) is xivsim's off-stage parking spot for hidden enemies and dummy hitboxes.
 
 ## Fight messages (server → client)

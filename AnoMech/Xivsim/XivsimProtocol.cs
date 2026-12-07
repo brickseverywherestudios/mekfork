@@ -65,9 +65,9 @@ internal readonly record struct XivsimPlayerUpdate(int PlayerId, Vector2 Positio
 internal static class XivsimSpace
 {
     public const float YalmsPerUnit = 4f;
-    // xivsim's +z is the game's north: its Crystallize Time puts the dragon heads and the crystal
-    // there. UNVERIFIED: that its +x is the game's east rather than west.
-    public const float XSign = 1f;
+    // xivsim's +z is the game's north (its Crystallize Time puts the dragon heads and the crystal
+    // there) and its +x the game's west.
+    public const float XSign = -1f;
     public const float ZSign = -1f;
 
     public static Vector2 ToXivsim(Vector3 arenaLocal) => new(arenaLocal.X / YalmsPerUnit * XSign, arenaLocal.Z / YalmsPerUnit * ZSign);

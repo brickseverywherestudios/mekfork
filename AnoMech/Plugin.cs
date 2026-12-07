@@ -101,7 +101,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
             FailureBanner = new FailureBanner();
             windowSystem.AddWindow(FailureBanner);
             Xivsim = new XivsimBridge();
-            XivsimWindow = new XivsimWindow(Xivsim);
+            XivsimWindow = new XivsimWindow(Xivsim, Runs);
             windowSystem.AddWindow(XivsimWindow);
 #if DEBUG
             DamageDebugWindow = new DamageDebugWindow(this);
