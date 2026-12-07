@@ -65,10 +65,10 @@ internal readonly record struct XivsimPlayerUpdate(int PlayerId, Vector2 Positio
 internal static class XivsimSpace
 {
     public const float YalmsPerUnit = 4f;
-    // UNVERIFIED: that xivsim's +x and +z are the game's east and south. Calibrate by standing on a
-    // waymark in both.
+    // xivsim's +z is the game's north: its Crystallize Time puts the dragon heads and the crystal
+    // there. UNVERIFIED: that its +x is the game's east rather than west.
     public const float XSign = 1f;
-    public const float ZSign = 1f;
+    public const float ZSign = -1f;
 
     public static Vector2 ToXivsim(Vector3 arenaLocal) => new(arenaLocal.X / YalmsPerUnit * XSign, arenaLocal.Z / YalmsPerUnit * ZSign);
     public static Vector3 ToArena(Vector2 xivsim) => new(xivsim.X * YalmsPerUnit * XSign, 0f, xivsim.Y * YalmsPerUnit * ZSign);

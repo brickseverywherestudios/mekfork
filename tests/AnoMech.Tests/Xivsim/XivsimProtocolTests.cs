@@ -41,10 +41,10 @@ public class XivsimProtocolTests
     }
 
     [Test]
-    public void TheArenaIsFourYalmsToAUnit()
+    public void TheArenaIsFourYalmsToAUnitWithNorthAtPlusZ()
     {
-        Assert.That(XivsimSpace.ToXivsim(new Vector3(20f, 0f, -8f)), Is.EqualTo(new Vector2(5f, -2f)));
-        Assert.That(XivsimSpace.ToArena(new Vector2(5f, -2f)), Is.EqualTo(new Vector3(20f, 0f, -8f)));
+        Assert.That(XivsimSpace.ToXivsim(new Vector3(20f, 0f, -8f)), Is.EqualTo(new Vector2(5f, 2f)));
+        Assert.That(XivsimSpace.ToArena(new Vector2(5f, 2f)), Is.EqualTo(new Vector3(20f, 0f, -8f)));
     }
 
     [TestCase("SCH", "sch")]

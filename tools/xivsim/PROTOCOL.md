@@ -59,8 +59,8 @@ States: 0 idle, 1 walk, 2 jump, 3 dead, 4 knockback, 5 trapped.
 - One xivsim unit is 4 yalms: maps are the game's models at quarter scale, and FRU's death wall is at
   radius 5.
 - The origin is the arena centre.
-- **Unverified:** that +x and +z are the game's east and south. Calibrate by standing on a waymark
-  in both (see `XivsimSpace`).
+- +z is the game's north: Crystallize Time spawns the dragon heads at (0, 3) and the crystal at
+  (0, 4). **Unverified:** that +x is the game's east (see `XivsimSpace`).
 - (100, 100) is xivsim's off-stage parking spot for hidden enemies and dummy hitboxes.
 
 ## Fight messages (server → client)
@@ -112,6 +112,26 @@ States: 0 idle, 1 walk, 2 jump, 3 dead, 4 knockback, 5 trapped.
   - `mapChange {m}`, `tts {m}`, `playSound`, `eSound`, `chat`.
   - `gamePaused` / `gameUnpaused`, `reset` (answer `resetOK {i}`).
   - `newPlayer`, `playerDisconnected`, `playersUpdate`, `playerUpdate`, `inputTypeChanged`, `botFail`.
+
+## Crystallize Time
+
+One recorded run with two players and no bots, so it may not show everything xivsim does with a
+full party. Times are from the `Crystallize Time` cast starting.
+
+- `mapChange {m: "e12s2"}`, then enemies: Gaia (1) at the centre, six Hourglasses (2-7) parked at
+  (100, 100), `Crystal2` (8) at (0, 4).
+- 0 s: Crystallize Time, 5 s cast.
+- 6.1 s: each player gets buffs 114 Dark Aero III (14 s), 115 Wyrmclaw (40 s) and 106 Rewind
+  (33 s); each comes with a sticky ability of the same timer (`Dark Aero III` radius 3.75, `Rewind
+  Drop` persisting 30 s). The hourglasses move to radius 2.75 on the north-south axis and the
+  diagonals.
+- 9.3 s: two `Dragonhead` orbs at (0, 3), angular speed ±0.00026 rad/ms, 30 s life; tethers from
+  Gaia, yellow (0xFFFF00) to the north and south hourglasses and purple (0x6C3BAA) to one diagonal
+  pair, 5.6 s.
+- 16 s, 21.4 s, 26.8 s: Maelstrom (radius 3, 1.2 s) from the yellow pair, then the untethered
+  pair, then the purple pair.
+- 23.5 s, then every 1.6-3.2 s: Tidal Light, a 10-wide line advancing 2.5 at a time.
+- The run was paused at 29 s, so nothing after that has been seen.
 
 ## Client → server
 
