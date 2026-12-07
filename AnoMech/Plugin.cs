@@ -11,6 +11,7 @@ using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.UserActions;
 using AnoMech.Multiplayer;
 using AnoMech.Windows;
+using AnoMech.Xivsim;
 using Dalamud.Game.Command;
 using Dalamud.Game.DutyState;
 using Dalamud.Interface.Windowing;
@@ -61,6 +62,8 @@ public sealed class Plugin : IAsyncDalamudPlugin
     private ConfigWindow ConfigWindow { get; init; }
     private MainWindow MainWindow { get; init; }
     private FailureBanner? FailureBanner { get; init; }
+    private XivsimWindow XivsimWindow { get; init; }
+    internal static XivsimBridge Xivsim { get; private set; } = null!;
 #if DEBUG
     private DamageDebugWindow DamageDebugWindow { get; init; }
 #endif
@@ -97,6 +100,9 @@ public sealed class Plugin : IAsyncDalamudPlugin
             windowSystem.AddWindow(MainWindow.PartyPanel);
             FailureBanner = new FailureBanner();
             windowSystem.AddWindow(FailureBanner);
+            Xivsim = new XivsimBridge();
+            XivsimWindow = new XivsimWindow(Xivsim);
+            windowSystem.AddWindow(XivsimWindow);
 #if DEBUG
             DamageDebugWindow = new DamageDebugWindow(this);
             windowSystem.AddWindow(DamageDebugWindow);
@@ -107,7 +113,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
 
             CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
             {
-                HelpMessage = "Open AnoMech. Subcommands: config, mp, start, reset, leave, mark <sign> [<t>/<mo>/<me>/<1>-<8>]"
+                HelpMessage = "Open AnoMech. Subcommands: config, mp, xivsim, start, reset, leave, mark <sign> [<t>/<mo>/<me>/<1>-<8>]"
             });
             CommandManager.AddHandler(CommandAlias, new CommandInfo(OnCommand)
             {
@@ -238,6 +244,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
         ConfigWindow?.Dispose();
         MainWindow?.Dispose();
         FailureBanner?.Dispose();
+        Xivsim?.Dispose();
 #if DEBUG
         DamageDebugWindow?.Dispose();
 #endif
@@ -280,6 +287,8 @@ public sealed class Plugin : IAsyncDalamudPlugin
             Multiplayer.Tick(fw->FrameDeltaTime);
         }
         catch (Exception e) { DiagnosticLog.Warn($"[Plugin] Multiplayer.Tick threw: {e}"); }
+        try { Xivsim.Tick(fw->FrameDeltaTime); }
+        catch (Exception e) { DiagnosticLog.Warn($"[Plugin] Xivsim.Tick threw: {e}"); }
     }
 
     private void OnTerritoryChanged(uint territory)
@@ -328,6 +337,9 @@ public sealed class Plugin : IAsyncDalamudPlugin
             case "mp":
             case "multiplayer":
                 MainWindow.OpenMultiplayer();
+                break;
+            case "xivsim":
+                XivsimWindow.Toggle();
                 break;
             case "start":
                 Runs.Start(MainWindow.Selection, solo: false);
