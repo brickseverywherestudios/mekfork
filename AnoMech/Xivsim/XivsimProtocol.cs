@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Numerics;
+using AnoMech.Core.UserActions;
 
 namespace AnoMech.Xivsim;
 
@@ -89,6 +90,16 @@ internal static class XivsimJobs
     {
         "ast", "blm", "brd", "drg", "drk", "gnb", "mch", "mnk", "nin", "pld", "rdm", "sam", "sch", "smn", "war", "whm",
     };
+
+    private static readonly Dictionary<string, JobId> Ids = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["ast"] = JobId.Astrologian, ["blm"] = JobId.BlackMage, ["brd"] = JobId.Bard, ["drg"] = JobId.Dragoon,
+        ["drk"] = JobId.DarkKnight, ["gnb"] = JobId.Gunbreaker, ["mch"] = JobId.Machinist, ["mnk"] = JobId.Monk,
+        ["nin"] = JobId.Ninja, ["pld"] = JobId.Paladin, ["rdm"] = JobId.RedMage, ["sam"] = JobId.Samurai,
+        ["sch"] = JobId.Scholar, ["smn"] = JobId.Summoner, ["war"] = JobId.Warrior, ["whm"] = JobId.WhiteMage,
+    };
+
+    public static JobId Id(string xivsimJob) => Ids.GetValueOrDefault(xivsimJob, JobId.Warrior);
 
     public static string FromAbbreviation(string abbreviation)
     {

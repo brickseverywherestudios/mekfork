@@ -7,6 +7,7 @@ using AnoMech.Core;
 using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
+using AnoMech.Core.Game.Party;
 using AnoMech.Core.SimObjects;
 using AnoMech.Scenarios;
 using AnoMech.Scenarios.Fru;
@@ -62,7 +63,8 @@ internal sealed class XivsimMirror : IScenario
     private readonly Dictionary<int, SimEnemy> heads = new();
     private readonly Dictionary<int, SimTether> tethers = new();
     private uint puddlesDropped;
-    private readonly List<(Vector3 At, SimEventObject? Visual)> puddles = [];
+    private readonly Dictionary<int, (Vector3 At, SimEventObject? Visual)> puddles = new();
+    private readonly Dictionary<int, PartyRole> seats = new();
 
     public void Run(SimWorld worldParam, int? selectedAi)
     {
@@ -74,6 +76,7 @@ internal sealed class XivsimMirror : IScenario
         tethers.Clear();
         puddlesDropped = 0;
         puddles.Clear();
+        seats.Clear();
         oracle = null;
         Attach(Plugin.Xivsim.Client);
         world.Events.Add(RunsUntilStopped, () => { });
@@ -113,6 +116,44 @@ internal sealed class XivsimMirror : IScenario
             }
         }
         SyncEnemies();
+        SyncPlayers();
+    }
+
+    // Each other player in the room takes a free seat, the one their job would skip if it can.
+    private void SyncPlayers()
+    {
+        var others = client!.Players.Values.Where(p => p.Id != client.PlayerId).ToList();
+        var changed = seats.Keys.Except(others.Select(p => p.Id)).ToList().Count(id => seats.Remove(id)) > 0;
+        foreach (var player in others.Where(p => !seats.ContainsKey(p.Id)))
+        {
+            var taken = seats.Values.Append(world.Party.PlayerRole).ToHashSet();
+            var wanted = PartyPresets.SkipRoleForJob((uint)XivsimJobs.Id(player.Job));
+            var free = Enum.GetValues<PartyRole>().Where(r => !taken.Contains(r)).OrderBy(r => r != wanted).ToList();
+            if (free.Count == 0) continue;
+            seats[player.Id] = free[0];
+            changed = true;
+        }
+        if (changed) world.SeatParty(Roster(others));
+        foreach (var player in others)
+            if (seats.TryGetValue(player.Id, out var role) && world.Party.Get(role) is SimNetworkPuppet puppet && player.Last is { } pose)
+                puppet.ApplyNetworkPose(XivsimSpace.ToArena(pose.Position), Rotation(pose.Facing),
+                    XivsimSpace.ToArena(pose.VelocityPerMs) * 1000f, pose.State == XivsimPlayerState.Jump);
+    }
+
+    private IReadOnlyList<PartySlot?> Roster(IEnumerable<XivsimPlayer> others)
+    {
+        var roster = new PartySlot?[8];
+        roster[(int)world.Party.PlayerRole] = new PlayerSlot();
+        foreach (var player in others)
+            if (seats.TryGetValue(player.Id, out var role))
+                roster[(int)role] = new PuppetSlot(PartyPresets.Standard[(int)role] with { Name = player.Name, ClassJob = (byte)XivsimJobs.Id(player.Job) });
+        return roster;
+    }
+
+    private static float Rotation(Vector2 facing)
+    {
+        var arena = XivsimSpace.ToArena(facing);
+        return MathF.Atan2(arena.X, arena.Z);
     }
 
     private void Handle(string eventName, JsonNode? data)
@@ -128,6 +169,7 @@ internal sealed class XivsimMirror : IScenario
             case "hideEnemy": SetShown(data!["i"]!.GetValue<int>(), false); break;
             case "showEnemy": SetShown(data!["i"]!.GetValue<int>(), true); break;
             case "buff": OnBuff(data!); break;
+            case "abilityEnded": TakePuddle(data!["a"]!.GetValue<int>()); break;
             case "buffExpired": OnBuffExpired(data!); break;
             case "playerDamageTaken": OnDamage(data!); break;
             case "akb": OnPush(data!); break;
@@ -269,7 +311,7 @@ internal sealed class XivsimMirror : IScenario
             case "Longing of the Lost":
                 var where = ToArena(shape);
                 if (data["persists"]?.GetValue<bool>() == true)
-                    DropPuddle(where, data["persistenceDuration"]?.GetValue<int>() / 1000f ?? 20f);
+                    DropPuddle(data["id"]!.GetValue<int>(), where, data["persistenceDuration"]?.GetValue<int>() / 1000f ?? 20f);
                 else if (heads.Values.MinBy(h => Vector3.DistanceSquared(h.Position, where)) is { } head)
                     head.CastFromHelper(Shown(Actions.LongingOfTheLost, 0f), at: new Placement(where, head.Rotation));
                 break;
@@ -284,7 +326,7 @@ internal sealed class XivsimMirror : IScenario
     private static EnemyAction Shown(EnemyAction action, float castSeconds)
         => action with { Effects = [], Cast = action.Cast with { CastSecondsOverride = castSeconds } };
 
-    private void DropPuddle(Vector3 at, float seconds)
+    private void DropPuddle(int abilityId, Vector3 at, float seconds)
     {
         var puddle = world.SpawnEventObject(new EventObjectSpawnConfig
         {
@@ -294,22 +336,28 @@ internal sealed class XivsimMirror : IScenario
             TargetableStatus = 5,
             Arg2 = (PuddleArg2Base + puddlesDropped++ % 4) << 16 | 3,
         });
-        var entry = (at, puddle);
-        puddles.Add(entry);
+        puddles[abilityId] = (at, puddle);
         world.Events.Add(seconds, () =>
         {
-            if (puddles.Remove(entry)) puddle?.Despawn();
+            if (puddles.Remove(abilityId)) puddle?.Despawn();
         });
     }
 
-    // xivsim's Wyrmfang going while this player stands in a puddle is the puddle being taken.
-    private void TakePuddle()
+    // UNVERIFIED: that xivsim ends a puddle's hitbox with abilityEnded when someone takes it.
+    private void TakePuddle(int abilityId)
     {
-        if (world.Party.Player is not { } me) return;
-        var taken = puddles.Where(p => Vector3.Distance(p.At, me.Position) <= PuddleTakenWithin).OrderBy(p => Vector3.Distance(p.At, me.Position)).FirstOrDefault();
-        if (!puddles.Remove(taken)) return;
+        if (!puddles.Remove(abilityId, out var taken)) return;
         taken.Visual?.DirectorEObjMod(7);
         world.Events.Add(PuddleFadeOut, () => taken.Visual?.Despawn());
+    }
+
+    // A Wyrmfang that goes while this player stands in a puddle is that puddle taken.
+    private void TakePuddleUnderMe()
+    {
+        if (world.Party.Player is not { } me) return;
+        var near = puddles.Where(p => Vector3.Distance(p.Value.At, me.Position) <= PuddleTakenWithin)
+            .OrderBy(p => Vector3.Distance(p.Value.At, me.Position)).Select(p => (int?)p.Key).FirstOrDefault();
+        if (near is { } id) TakePuddle(id);
     }
 
     private void OnTether(JsonNode data)
@@ -387,7 +435,7 @@ internal sealed class XivsimMirror : IScenario
         if (!IsMe(data["p"])) return;
         var buff = data["i"]!.GetValue<int>();
         if (Statuses.TryGetValue(buff, out var status)) world.Party.Player?.RemoveStatus(status);
-        if (buff == WyrmfangBuff) TakePuddle();
+        if (buff == WyrmfangBuff) TakePuddleUnderMe();
     }
 
     private void OnDamage(JsonNode data)
@@ -424,7 +472,7 @@ internal sealed class XivsimMirror : IScenario
     private void Clear()
     {
         foreach (var id in tethers.Keys.ToList()) RemoveTether(id);
-        foreach (var (_, visual) in puddles) visual?.Despawn();
+        foreach (var (_, visual) in puddles.Values) visual?.Despawn();
         puddles.Clear();
         foreach (var head in heads.Values) head.Despawn();
         heads.Clear();
