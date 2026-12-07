@@ -20,12 +20,15 @@ internal sealed class XivsimBridge : IDisposable
     private float sinceSend;
 
     public XivsimClient? Client => client;
+    public bool Record { get; set; } = true;
+    public static string RecordingDirectory => System.IO.Path.Combine(Plugin.PluginInterface.ConfigDirectory.FullName, "xivsim");
     public bool UsesArena => Plugin.Game.World.Map.IsInInstance;
 
     public void Join(XivsimRoomLink room, string name, string job)
     {
         Leave();
         client = new XivsimClient(room, name, job);
+        if (Record) client.Recorder = new XivsimRecorder(RecordingDirectory);
         anchor = null;
         lastPosition = null;
         _ = Task.Run(client.ConnectAsync);
@@ -33,6 +36,7 @@ internal sealed class XivsimBridge : IDisposable
 
     public void Leave()
     {
+        client?.Recorder?.Dispose();
         client?.Dispose();
         client = null;
     }

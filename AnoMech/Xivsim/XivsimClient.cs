@@ -102,10 +102,17 @@ internal sealed class XivsimClient : IDisposable
     public long LocalEpochMs => (epochAtStartMs ??= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - clock.ElapsedMilliseconds) + clock.ElapsedMilliseconds;
     public long ServerNowMs => LocalEpochMs - (ClockDeltaMs ?? 0);
 
+    // Set to record what the room sends.
+    public XivsimRecorder? Recorder { get; set; }
+
     public void Tick()
     {
         foreach (var message in channel.Drain())
         {
+            if (message.Event == GeckosMessage.RawEvent)
+                Recorder?.Raw(ServerNowMs, message.Raw ?? "");
+            else
+                Recorder?.Event(ServerNowMs, message.Event, message.Data);
             if (message.Event == GeckosMessage.RawEvent)
             {
                 if (message.Raw is { } raw && XivsimPlayerUpdate.TryDecode(raw, out var update) && Players.TryGetValue(update.PlayerId, out var player))

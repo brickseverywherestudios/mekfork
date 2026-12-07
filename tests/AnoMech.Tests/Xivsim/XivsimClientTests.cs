@@ -26,6 +26,21 @@ public class XivsimClientTests
         await Until(() => client.Players[client.PlayerId!.Value].Last?.Position == new Vector2(1.25f, -0.5f), client);
     }
 
+    [Test]
+    public async Task ARecordingHoldsWhatTheRoomSent()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"xivsim-rec-{Guid.NewGuid():N}");
+        using var client = new XivsimClient(Room, "Tester", "sch");
+        using (client.Recorder = new XivsimRecorder(dir))
+        {
+            await client.ConnectAsync();
+            await Until(() => client.Status == XivsimStatus.Joined, client);
+        }
+        var lines = File.ReadAllLines(client.Recorder.Path);
+        Assert.That(lines, Has.Some.Contains("\"e\":\"passOK\""));
+        Directory.Delete(dir, true);
+    }
+
     private static async Task Until(Func<bool> done, XivsimClient client)
     {
         var watch = Stopwatch.StartNew();

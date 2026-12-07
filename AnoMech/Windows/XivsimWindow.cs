@@ -68,6 +68,9 @@ internal sealed class XivsimWindow : Window
         ImGui.InputTextWithHint("Name##xivsimname", "shown to the room", ref name, 32);
         if (bridge.Client is null)
         {
+            var record = bridge.Record;
+            if (ImGui.Checkbox("Record what the room sends", ref record)) bridge.Record = record;
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip($"Saved to {XivsimBridge.RecordingDirectory}");
             if (ImGui.Button("Join"))
             {
                 if (XivsimRoomLink.TryParse(link, out var room))
@@ -92,6 +95,12 @@ internal sealed class XivsimWindow : Window
     private void DrawStatus(XivsimClient client)
     {
         ImGui.TextWrapped($"Status: {client.Status}{(client.Failure is { } f ? $" ({f})" : "")}");
+        if (client.Recorder is { } recorder)
+        {
+            ImGui.TextUnformatted($"Recording {recorder.Lines} messages to {recorder.Path}");
+            ImGui.SameLine();
+            if (ImGui.SmallButton("Copy path")) ImGui.SetClipboardText(recorder.Path);
+        }
         if (ImGui.SmallButton("Copy diagnostics")) ImGui.SetClipboardText(client.ConnectionReport());
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Copies how the connection went (addresses, WebRTC log) to paste in a bug report. Holds no room password.");
         ImGui.TextUnformatted($"Seat {client.PlayerId?.ToString() ?? "-"}, map {client.Map ?? "-"}, latency {client.LatencyMs?.ToString() ?? "-"} ms, "
