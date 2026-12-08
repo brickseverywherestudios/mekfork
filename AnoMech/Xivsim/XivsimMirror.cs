@@ -187,6 +187,8 @@ internal sealed class XivsimMirror : IScenario
             case "akb": OnPush(data!); break;
             case "rkb": OnPushAway(data!); break;
             case "overridePosition": OnOverridePosition(data!); break;
+            case "gamePaused": Plugin.Xivsim.FreezeSim(true); break;
+            case "gameUnpaused": Resume(); break;
             case "reset": Clear(); break;
         }
     }
@@ -501,8 +503,25 @@ internal sealed class XivsimMirror : IScenario
         outsideWall = outside;
     }
 
+    // The frozen sim kept each status's time; sending them again stops the game's own countdown,
+    // which ran on through the pause, from showing them gone.
+    private void Resume()
+    {
+        Plugin.Xivsim.FreezeSim(false);
+        foreach (var member in seats.Values.Select(world.Party.Get).Append(world.Party.Player))
+        {
+            if (member is null) continue;
+            foreach (var (status, _, remaining) in member.ActiveStatusSnapshot.Where(s => Statuses.ContainsValue(s.StatusId)).ToList())
+            {
+                member.RemoveStatus(status);
+                member.AddStatus(status, remaining);
+            }
+        }
+    }
+
     private void Clear()
     {
+        Plugin.Xivsim.FreezeSim(false);
         foreach (var id in tethers.Keys.ToList()) RemoveTether(id);
         foreach (var (_, visual) in puddles.Values) visual?.Despawn();
         puddles.Clear();

@@ -18,6 +18,7 @@ internal sealed class XivsimBridge : IDisposable
     private Vector3? anchor;
     private Vector3? lastPosition;
     private float sinceSend;
+    private bool simFrozen;
 
     public XivsimClient? Client => client;
     public bool Record { get; set; }
@@ -41,8 +42,17 @@ internal sealed class XivsimBridge : IDisposable
         client = null;
     }
 
+    // A paused room holds the sim's clock: statuses, casts and scheduled steps wait with it.
+    public void FreezeSim(bool frozen)
+    {
+        if (simFrozen == frozen) return;
+        simFrozen = frozen;
+        Plugin.Game.EventTimeScale = frozen ? 0f : 1f;
+    }
+
     public void Tick(float deltaSeconds)
     {
+        if (simFrozen && (client is null || Plugin.Game.ActiveScenario is not XivsimMirror)) FreezeSim(false);
         if (client is null) return;
         client.Tick();
         sinceSend += deltaSeconds;
