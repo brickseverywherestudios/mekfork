@@ -20,7 +20,7 @@ internal sealed class XivsimBridge : IDisposable
     private float sinceSend;
 
     public XivsimClient? Client => client;
-    public bool Record { get; set; } = true;
+    public bool Record { get; set; }
     public static string RecordingDirectory => System.IO.Path.Combine(Plugin.PluginInterface.ConfigDirectory.FullName, "xivsim");
     public bool UsesArena => Plugin.Game.World.Map.IsInInstance;
 
