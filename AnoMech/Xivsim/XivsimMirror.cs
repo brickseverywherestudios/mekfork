@@ -133,7 +133,14 @@ internal sealed class XivsimMirror : IScenario
             seats[player.Id] = free[0];
             changed = true;
         }
-        if (changed) world.SeatParty(Roster(others));
+        if (changed)
+        {
+            var bare = others.Where(p => seats.ContainsKey(p.Id) && world.Party.Get(seats[p.Id]) is not SimNetworkPuppet).ToList();
+            world.SeatParty(Roster(others));
+            foreach (var player in bare)
+            foreach (var (buff, (startMs, durationMs)) in player.Buffs)
+                ApplyBuff(player.Id, buff, startMs, durationMs);
+        }
         foreach (var player in others)
             if (seats.TryGetValue(player.Id, out var role) && world.Party.Get(role) is SimNetworkPuppet puppet && player.Last is { } pose)
                 puppet.ApplyNetworkPose(XivsimSpace.ToArena(pose.Position), Rotation(pose.Facing),
@@ -422,20 +429,27 @@ internal sealed class XivsimMirror : IScenario
         world.Events.Add(4.2f, head.Despawn);
     }
 
+    private SimCharacter? Holder(int playerId)
+        => playerId == client?.PlayerId ? world.Party.Player
+            : seats.TryGetValue(playerId, out var role) ? world.Party.Get(role) : null;
+
     private void OnBuff(JsonNode data)
+        => ApplyBuff(data["p"]!.GetValue<int>(), data["i"]!.GetValue<int>(), data["c"]!.GetValue<long>(), data["d"]!.GetValue<int>());
+
+    private void ApplyBuff(int playerId, int buff, long startMs, int durationMs)
     {
-        if (!IsMe(data["p"]) || !Statuses.TryGetValue(data["i"]!.GetValue<int>(), out var status)) return;
-        var seconds = SecondsUntil(data["c"]!.GetValue<long>() + data["d"]!.GetValue<int>());
-        world.Party.Player?.RemoveStatus(status);
-        world.Party.Player?.AddStatus(status, seconds);
+        if (Holder(playerId) is not { } holder || !Statuses.TryGetValue(buff, out var status)) return;
+        var seconds = SecondsUntil(startMs + durationMs);
+        if (seconds <= 0f) return;
+        holder.RemoveStatus(status);
+        holder.AddStatus(status, seconds);
     }
 
     private void OnBuffExpired(JsonNode data)
     {
-        if (!IsMe(data["p"])) return;
         var buff = data["i"]!.GetValue<int>();
-        if (Statuses.TryGetValue(buff, out var status)) world.Party.Player?.RemoveStatus(status);
-        if (buff == WyrmfangBuff) TakePuddleUnderMe();
+        if (Statuses.TryGetValue(buff, out var status)) Holder(data["p"]!.GetValue<int>())?.RemoveStatus(status);
+        if (buff == WyrmfangBuff && IsMe(data["p"])) TakePuddleUnderMe();
     }
 
     private void OnDamage(JsonNode data)
@@ -479,7 +493,8 @@ internal sealed class XivsimMirror : IScenario
         foreach (var id in enemies.Keys.ToList()) Remove(id);
         world.Map.SetWeather(WeatherId.Oracle, 0f);
         world.Map.AddEffect(MapEffect.ThawFloor, MapEffect.OracleStage);
-        if (world.Party.Player is { } me)
-            foreach (var status in Statuses.Values) me.RemoveStatus(status);
+        foreach (var member in seats.Values.Select(world.Party.Get).Append(world.Party.Player))
+        foreach (var status in Statuses.Values)
+            member?.RemoveStatus(status);
     }
 }
