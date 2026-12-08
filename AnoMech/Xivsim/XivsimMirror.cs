@@ -63,6 +63,7 @@ internal sealed class XivsimMirror : IScenario
     private readonly Dictionary<int, SimEnemy> heads = new();
     private readonly Dictionary<int, SimTether> tethers = new();
     private uint puddlesDropped;
+    private bool outsideWall;
     private readonly Dictionary<int, (Vector3 At, SimEventObject? Visual)> puddles = new();
     private readonly Dictionary<int, PartyRole> seats = new();
 
@@ -80,6 +81,9 @@ internal sealed class XivsimMirror : IScenario
         oracle = null;
         Attach(Plugin.Xivsim.Client);
         world.Events.Add(RunsUntilStopped, () => { });
+        // xivsim owns the death wall: AnoMech's would kill a character nothing here can revive.
+        world.EnforceArenaBoundary(float.PositiveInfinity);
+        outsideWall = false;
     }
 
     private void Attach(XivsimClient? next)
@@ -117,6 +121,7 @@ internal sealed class XivsimMirror : IScenario
         }
         SyncEnemies();
         SyncPlayers();
+        ReportWallDeath();
     }
 
     // Each other player in the room takes a free seat, the one their job would skip if it can.
@@ -482,6 +487,19 @@ internal sealed class XivsimMirror : IScenario
     }
 
     private void OnOverridePosition(JsonNode data) => world.Party.Player?.CarryTo(ToArena(data), TimelineId.Rewind);
+
+    // Each crossing of the wall is one death, as xivsim's browser client reports it.
+    private void ReportWallDeath()
+    {
+        if (world.Party.Player is not { } me || client?.PlayerId is not { } id) return;
+        var outside = me.Position.Length() > Geometry.ArenaRadius;
+        if (outside && !outsideWall)
+        {
+            client.Send("wallDeath", new JsonObject { ["i"] = id }, reliable: true);
+            Plugin.ToastGui.ShowError("xivsim: you walked into the wall");
+        }
+        outsideWall = outside;
+    }
 
     private void Clear()
     {
