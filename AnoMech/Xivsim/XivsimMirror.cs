@@ -6,9 +6,11 @@ using System.Text.Json.Nodes;
 using AnoMech.Core;
 using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Game;
+using AnoMech.Core.Map;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.SimObjects;
+using AnoMech.Core.Scenarios;
 using AnoMech.Scenarios;
 using AnoMech.Scenarios.Fru;
 using static AnoMech.Scenarios.Fru.FruConstants;
@@ -82,7 +84,7 @@ internal sealed class XivsimMirror : IScenario
         Attach(Plugin.Xivsim.Client);
         world.Events.Add(RunsUntilStopped, () => { });
         // xivsim owns the death wall: AnoMech's would kill a character nothing here can revive.
-        world.EnforceArenaBoundary(float.PositiveInfinity);
+        world.EnforceArenaBoundary(new CircleArena(float.PositiveInfinity));
         outsideWall = false;
     }
 

@@ -5,6 +5,7 @@ using System.Numerics;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using static AnoMech.Scenarios.Uwu.UwuConstants;
 using static AnoMech.Scenarios.Uwu.UwuUtils;
@@ -30,7 +31,6 @@ public sealed class UltimateAnnihilationScenario : IScenario
     private const float OrbChaseAfter = 3.2f;
     private const float OrbChaseSpeed = 1.9f;
     private const float OrbBurstAfter = 5.85f;
-    private const float ThermalHighSeconds = 3f;
 
     private static readonly PartyRole[] ThermalLowHolders = [PartyRole.MainTank, PartyRole.RegenHealer, PartyRole.ShieldHealer, PartyRole.PhysRangedDps];
     private static readonly Vector3 OrbSpawn = new(2f, 0f, -4f);
@@ -82,7 +82,6 @@ public sealed class UltimateAnnihilationScenario : IScenario
         world.Events.Add(0f, () => utils.SpawnArenaFloor());
         world.Events.Add(0f, SpawnBosses);
         world.Events.Add(0f, GiveThermalLow);
-        world.Events.Add(0.6f, AwakenBosses);
         world.Events.Add(0.6f, UltimaTargetsMainTank);
 
         world.Events.Add(2.50f, () => ultima?.Cast(ActionId.UltimateAnnihilation, animationLock: 4.5f));
@@ -106,7 +105,6 @@ public sealed class UltimateAnnihilationScenario : IScenario
         world.Events.Add(20.80f, () => SpawnOrb(soakers: 2));
         world.Events.Add(21.43f, InfernoHowl);
         world.Events.Add(22.50f, ResolveMesohigh);
-        world.Events.Add(24.29f, () => Get(state.SearingWindTarget)?.AddStatus(StatusId.SearingWind, 30f, sourceObject: ifrit?.GameObjectId ?? default));
         world.Events.Add(24.45f, UltimaSelf);
         world.Events.Add(24.60f, () => garuda?.PlayActionTimeline(ActionTimelineId.WarpStart2));
         world.Events.Add(25.57f, () => ifrit?.SetPosition(IfritCorner));
@@ -148,7 +146,6 @@ public sealed class UltimateAnnihilationScenario : IScenario
     {
         SuperCyclone.FollowMesohigh(world, lost, garuda);
         if (lost is not { StatusId: StatusId.ThermalLow, Reason: StatusLossReason.Removed }) return;
-        lost.Holder.AddStatus(StatusId.ThermalHigh, ThermalHighSeconds, sourceObject: garuda?.GameObjectId ?? default);
         if (!party.ActiveMembers().Any(m => m != lost.Holder && m.IsAlive() && m.FindStatus(StatusId.ThermalLow) != null))
             world.Fail("Every Thermal Low was cleansed");
     }
@@ -176,7 +173,7 @@ public sealed class UltimateAnnihilationScenario : IScenario
     private SimCharacter? Get(PartyRole role) => party.Get(role);
 
     private SimEnemy? SpawnEnemy(uint baseId, uint nameId, uint layoutId, Placement placement, bool targetable, bool visible, EnemyListMode enemyList,
-        byte? modeAttributeFlags = null, uint? displayFlags = null) =>
+        byte? modeAttributeFlags = null, uint? displayFlags = null, IReadOnlyList<SpawnStatus>? statuses = null, byte animationState = 0) =>
         world.SpawnEnemy(new EnemySpawnConfig(
             BNpcBaseId: baseId,
             NameId: nameId,
@@ -187,25 +184,21 @@ public sealed class UltimateAnnihilationScenario : IScenario
             Placement: placement,
             InitialModeAttributeFlags: modeAttributeFlags,
             DisplayFlags: displayFlags,
-            LayoutId: layoutId));
+            LayoutId: layoutId,
+            Statuses: statuses,
+            AnimationState: animationState));
 
     private SimEnemy? SpawnHiddenPrimal(uint baseId, uint nameId, uint layoutId) =>
-        SpawnEnemy(baseId, nameId, layoutId, new Placement(Vector3.Zero, 0f), false, false, EnemyListMode.Never);
+        SpawnEnemy(baseId, nameId, layoutId, new Placement(Vector3.Zero, 0f), false, false, EnemyListMode.Never,
+            statuses: UwuUtils.WokenAtSpawn(isUltima: false), animationState: UwuUtils.AwakenedAnimationState);
 
     private void SpawnBosses()
     {
-        ultima = SpawnEnemy(BNpcBaseId.UltimaWeapon, BNpcNameId.UltimaWeapon, BNpcLayoutId.UltimaWeapon, UltimaNorth, true, true, EnemyListMode.Always, 0x11);
+        ultima = SpawnEnemy(BNpcBaseId.UltimaWeapon, BNpcNameId.UltimaWeapon, BNpcLayoutId.UltimaWeapon, UltimaNorth, true, true, EnemyListMode.Always, 0x11,
+            statuses: UwuUtils.WokenAtSpawn(isUltima: true), animationState: UwuUtils.AwakenedAnimationState);
         garuda = SpawnHiddenPrimal(BNpcBaseId.Garuda, BNpcNameId.Garuda, BNpcLayoutId.Garuda);
         ifrit = SpawnHiddenPrimal(BNpcBaseId.Ifrit, BNpcNameId.Ifrit, BNpcLayoutId.Ifrit);
         titan = SpawnHiddenPrimal(BNpcBaseId.Titan, BNpcNameId.Titan, BNpcLayoutId.Titan);
-    }
-
-    private void AwakenBosses()
-    {
-        utils.Awaken(ultima, true);
-        utils.Awaken(garuda, false);
-        utils.Awaken(ifrit, false);
-        utils.Awaken(titan, false);
     }
 
     private void GiveThermalLow()
@@ -279,7 +272,7 @@ public sealed class UltimateAnnihilationScenario : IScenario
     private void SearingWind()
     {
         if (Get(state.SearingWindTarget) is not { } holder || !holder.IsAlive()) return;
-        ifrit?.CastFromHelper(Actions.SearingWind, holder, at: holder.Placement());
+        ifrit?.CastFromHelper(Actions.SearingWind, holder.Position, originator: holder);
     }
 
     private void CrimsonCycloneAwaken()

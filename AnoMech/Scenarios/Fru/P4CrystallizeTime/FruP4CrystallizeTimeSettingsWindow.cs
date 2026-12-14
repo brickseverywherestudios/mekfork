@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using AnoMech.Core.Game.Party;
+using AnoMech.Windows.ScenarioSettings;
 using Dalamud.Bindings.ImGui;
 using static AnoMech.Scenarios.Fru.P4CrystallizeTime.FruP4CrystallizeTimeStateOverrides;
 

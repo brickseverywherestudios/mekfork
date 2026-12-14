@@ -114,6 +114,14 @@ public static class TopConstants
         public const uint AlphaOmega = 12256;
     }
 
+    public static class BattleTalkId
+    {
+        public const uint PartyMemberGeneration = 35803;
+        public const uint UnknownAugmentation = 35817;
+        public const uint AmplificationInconsistent = 35818;
+        public const uint BeginHypothesis = 35819;
+    }
+
     public static class EObjId
     {
         public const uint EventObj1EA1A1 = 2007457;
@@ -303,6 +311,15 @@ public static class TopConstants
         public const ushort BrilliantDynamis = 3446;
     }
 
+    // Transformation rows Omega's form statuses carry as their param.
+    public static class Transformation
+    {
+        public const ushort OmegaM = 490;
+        public const ushort OmegaF = 491;
+        public const ushort OmegaFDynamis = 492;
+        public const ushort Superfluid = 493;
+    }
+
     public static class TetherId
     {
         public const ushort HWPrepLocal = 200;
@@ -385,6 +402,11 @@ public static class TopConstants
         public const ushort TopP2 = 963;
         public const ushort TopP5 = 964; 
         public const ushort TopP6 = 951;
+    }
+
+    public static class Designations
+    {
+        public static readonly Designation BeyondDefense = new(nameof(BeyondDefense));
     }
 
     public static class Duration

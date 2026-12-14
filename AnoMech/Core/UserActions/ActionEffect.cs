@@ -2,8 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
-using AnoMech.Core.EnemyActions;
-using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Implementations;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
@@ -52,43 +50,39 @@ internal sealed unsafe class SetGaugeEffect(ResourceGauge gauge, int value) : IA
     }
 }
 
-// Leaf: grant a status to the player for `duration` seconds (replaces any existing copy).
-// `stacks` sets Status.Param — 0 for a plain buff, or the stack count for a stacking buff
-// (Requiescat, Sacred Sight); we don't decrement per-consume yet, it just expires.
-internal sealed class StatusEffect(ushort statusId, float duration, int stacks = 0) : IActionEffect
+// Leaf: grant a status to the player for `duration` seconds; statusParam: see SimCharacter.AddStatus.
+internal sealed class StatusEffect(ushort statusId, float duration, ushort? statusParam = null) : IActionEffect
 {
-    public void Apply(ActionContext ctx)
-    {
-        ctx.Caster.RemoveStatus(statusId);
-        ctx.Caster.AddStatusParam(statusId, stacks, duration);
-        if (ctx.Caster is ISimPartyMember member) HostReport.RoleStatus([member.Role], statusId, duration, stacks);
-    }
+    public void Apply(ActionContext ctx) => ctx.Caster.AddStatus(statusId, duration, statusParam);
 }
 
-// A peer runs no scenario logic: the host decides who lives, from the statuses on its own copy
-// of each character. Only the statuses the host acts on (mitigation, knockback immunity) and Sprint,
-// which every other client shows, are sent.
-internal static class HostReport
+// Leaf: remove the first dispellable status (Status sheet CanDispel) from each friendly recipient.
+// The status is picked at the press and comes off 1.11s later, as the game's does.
+internal sealed class DispelEffect : IActionEffect
 {
-    public static bool IsReported(ushort statusId) => Mitigation.ByStatusId.ContainsKey(statusId)
-        || Array.IndexOf(EnemyActionContext.KnockbackImmunityStatuses, statusId) >= 0
-        || statusId == JobActions.SprintStatus || statusId == KerakeiaStatus;
+    private const float Delay = 1.11f;
 
-    private const ushort KerakeiaStatus = 2938;
-
-    public static void RoleStatus(IReadOnlyList<PartyRole> roles, ushort statusId, float duration, int stacks)
+    public void Apply(ActionContext ctx)
     {
-        if (IsReported(statusId))
-            Plugin.Multiplayer?.ReportAppliedRoleStatus(roles, statusId, duration, (ushort)stacks);
+        foreach (var member in ActionTargets.Friendly(ctx))
+            Dispel(member);
+    }
+
+    public static void Dispel(SimCharacter member)
+    {
+        if (member.ActiveStatuses.FirstOrDefault(s => Natives.Data.Status(s.StatusId) is { CanDispel: true }) is not { } status) return;
+        void Remove() => member.RemoveStatus(status.StatusId, sourceObject: status.SourceObject);
+        if (Plugin.Game is { } game) game.Events.Add(Delay, Remove);
+        else Remove();
     }
 }
 
 // Leaf: grant a status to the action's friendly recipients (see ActionTargets).
-internal sealed class TargetStatusEffect(ushort statusId, float duration, int stacks = 0) : IActionEffect
+internal sealed class TargetStatusEffect(ushort statusId, float duration, ushort? statusParam = null) : IActionEffect
 {
     public void Apply(ActionContext ctx)
     {
-        StatusRipple.Grant(ctx.Caster, ActionTargets.Friendly(ctx), statusId, duration, stacks);
+        StatusRipple.Grant(ctx.Caster, ActionTargets.Friendly(ctx), statusId, duration, statusParam);
     }
 }
 
@@ -99,23 +93,16 @@ internal static class StatusRipple
     // UNVERIFIED: the gap between two members' pop-ups.
     private const float StepSeconds = 0.1f;
 
-    public static void Grant(SimCharacter caster, IEnumerable<SimCharacter> members, ushort statusId, float duration, int stacks)
+    public static void Grant(SimCharacter caster, IEnumerable<SimCharacter> members, ushort statusId, float duration, ushort? statusParam)
     {
         var events = Plugin.Game?.World.Events;
         var ordered = members.OrderBy(m => Vector2.DistanceSquared(Flat(m), Flat(caster))).ToList();
         for (var i = 0; i < ordered.Count; i++)
         {
             var member = ordered[i];
-            if (i == 0 || events == null) Land(member, statusId, duration, stacks);
-            else events.Add(i * StepSeconds, () => { if (member.IsActive) Land(member, statusId, duration, stacks); });
+            if (i == 0 || events == null) member.AddStatus(statusId, duration, statusParam);
+            else events.Add(i * StepSeconds, () => { if (member.IsActive) member.AddStatus(statusId, duration, statusParam); });
         }
-    }
-
-    private static void Land(SimCharacter member, ushort statusId, float duration, int stacks)
-    {
-        member.RemoveStatus(statusId);
-        member.AddStatusParam(statusId, stacks, duration);
-        if (member is ISimPartyMember slot) HostReport.RoleStatus([slot.Role], statusId, duration, stacks);
     }
 
     private static Vector2 Flat(SimCharacter c) => new(c.Position.X, c.Position.Z);
@@ -130,22 +117,26 @@ internal sealed class PartyStatusEffect(ushort statusId, float duration, float r
         if (Plugin.Game is not { } game) return;
         var members = game.World.Party.ActiveMembers()
             .Where(m => !ReferenceEquals(m, ctx.Caster) && ActionTargets.InRange(ctx.Caster, m, radius));
-        StatusRipple.Grant(ctx.Caster, members, statusId, duration, 0);
+        StatusRipple.Grant(ctx.Caster, members, statusId, duration, null);
     }
 }
 
 // Leaf: debuff the enemies the action hits (Reprisal).
-internal sealed class EnemyStatusEffect(ushort statusId, float duration, int stacks = 0) : IActionEffect
+internal sealed class EnemyStatusEffect(ushort statusId, float duration, ushort? statusParam = null) : IActionEffect
 {
     public void Apply(ActionContext ctx)
     {
-        var enemies = ActionTargets.Hostile(ctx);
-        foreach (var enemy in enemies)
-        {
-            enemy.RemoveStatus(statusId);
-            enemy.AddStatusParam(statusId, stacks, duration);
-        }
-        Plugin.Multiplayer?.ReportAppliedEnemyStatus(enemies, statusId, duration, (ushort)stacks);
+        foreach (var enemy in ActionTargets.Hostile(ctx))
+            enemy.AddStatus(statusId, duration, statusParam);
+    }
+}
+
+// Leaf: the enemy the action hits turns on the caster (Provoke).
+internal sealed class ProvokeEffect : IActionEffect
+{
+    public void Apply(ActionContext ctx)
+    {
+        foreach (var enemy in ActionTargets.Hostile(ctx)) enemy.Provoke(ctx.Caster);
     }
 }
 

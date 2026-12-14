@@ -124,6 +124,7 @@ internal sealed unsafe class BattleCharas : IBattleCharas
         common.ModelAttributeFlags = config.InitialModeAttributeFlags ?? 0;
         common.ModelState = config.ModelState;
         common.ModelScaleId = config.ModelScale;
+        common.AnimationState = config.AnimationState;
         if (config.Appearance is { } appearance) WriteAppearance(&packet.Common, appearance);
         if (config.Statuses is { } statuses) WriteStatuses(&packet.Common, statuses);
         return packet;
@@ -137,7 +138,7 @@ internal sealed unsafe class BattleCharas : IBattleCharas
         for (var i = 0; i < Math.Min(SpawnStatusSlots, statuses.Count); i++)
         {
             slots[i].StatusId = statuses[i].StatusId;
-            slots[i].Param = statuses[i].Param;
+            slots[i].Param = statuses[i].StatusParam;
             slots[i].SourceObjectId = 0xE0000000;
         }
     }

@@ -45,7 +45,7 @@ public class HealerPartyMitigationTests
     [TestCase((ushort)1219)]
     [TestCase((ushort)1873)]
     public void TheMitigationCountsTenPercent(ushort statusId)
-        => Assert.That(Mitigation.Effective([statusId], DamageKind.Magic), Is.EqualTo(0.10f).Within(1e-5f));
+        => Assert.That(Mitigation.Effective([statusId], new DamageType(5, 0)), Is.EqualTo(0.10f).Within(1e-5f));
 
     // Pressed by a bot partway into a run; who holds the status right after, and who stood within
     // 25y of the caster (well inside every one of these actions' reach).

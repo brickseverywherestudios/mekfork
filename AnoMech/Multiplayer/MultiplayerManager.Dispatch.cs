@@ -16,7 +16,6 @@ using AnoMech.Core.SimObjects;
 using AnoMech.Core.UserActions;
 using AnoMech.Network;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
-using AnoMech.Scenarios;
 
 namespace AnoMech.Multiplayer;
 
@@ -263,8 +262,7 @@ public sealed partial class MultiplayerManager
                         DiagnosticLog.Warn($"[Multiplayer] Host: {who} reported status {applied.StatusId} on unknown enemy 0x{entityId:X} -- dropping.");
                         continue;
                     }
-                    enemy.RemoveStatus(applied.StatusId);
-                    enemy.AddStatusParam(applied.StatusId, applied.Param, duration);
+                    enemy.AddStatus(applied.StatusId, duration, applied.Param);
                     DiagnosticLog.Info($"[Multiplayer] Host: applied {who}'s reported status {applied.StatusId} (duration={duration:F1}) to enemy 0x{entityId:X}.");
                 }
                 break;
@@ -284,9 +282,9 @@ public sealed partial class MultiplayerManager
                 var who = Session.NameOf(applied.PeerId);
                 if (Session.RoleOf(applied.PeerId) is not { } reporter) break;
                 var sprint = applied.StatusId == JobActions.SprintStatus;
-                if (!HostReport.IsReported(applied.StatusId))
+                if (!ReportedStatuses.Contains(applied.StatusId))
                 {
-                    DiagnosticLog.Warn($"[Multiplayer] Host: {who} reported role status {applied.StatusId}, which is not one the host acts on -- dropping.");
+                    DiagnosticLog.Warn($"[Multiplayer] Host: {who} reported role status {applied.StatusId}, which the host doesn't act on -- dropping.");
                     break;
                 }
                 var duration = NetGuard.Clamp(applied.Duration, 0f, NetGuard.MaxMitigationSeconds);
@@ -299,9 +297,7 @@ public sealed partial class MultiplayerManager
                         DiagnosticLog.Warn($"[Multiplayer] Host: {who} reported status {applied.StatusId} on role {role}, but that slot is empty -- dropping.");
                         continue;
                     }
-                    // A re-press replaces the status, as it does on the peer; AddStatus alone would stack it.
-                    member.RemoveStatus(applied.StatusId);
-                    member.AddStatusParam(applied.StatusId, applied.Param, duration);
+                    member.AddStatus(applied.StatusId, duration, applied.Param);
                     DiagnosticLog.Info($"[Multiplayer] Host: applied {who}'s reported status {applied.StatusId} (duration={duration:F1}) to role {role}.");
                 }
                 break;

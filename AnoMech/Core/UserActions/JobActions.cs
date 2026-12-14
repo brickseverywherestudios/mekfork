@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using AnoMech.Core.Native.Implementations;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
@@ -252,11 +253,11 @@ internal static unsafe class JobActions
         new(JobId.BlackMage, BlmPolyglot, 30f, decay: false),     // Polyglot: +1/30s (real gen needs active Enochian; approximated as always-on in-sim)
     ];
 
-    public const uint Sprint = 3, ArmsLength = 7548, Surecast = 7559;
+    public const uint Sprint = 3, ArmsLength = 7548, Surecast = 7559, Provoke = 7533;
     public const ushort SprintStatus = 50;
 
     // Resolved even with the module off: they change how a mechanic plays out, not just a rotation.
-    private static readonly HashSet<uint> AlwaysResolved = [Sprint, ArmsLength, Surecast];
+    private static readonly HashSet<uint> AlwaysResolved = [Sprint, ArmsLength, Surecast, Provoke];
 
     private static readonly Dictionary<uint, IActionEffect[]> Actions = new()
     {
@@ -295,6 +296,11 @@ internal static unsafe class JobActions
         // Tank role
         [7531] = [Status(1191, 20f)],   // Rampart
         [7535] = [EnemyStatus(1193, 15f)],   // Reprisal
+        [Provoke] = [new ProvokeEffect()],
+
+        // Cleanses
+        [7568] = [Dispel()],   // Esuna
+        [3561] = [Dispel()],   // The Warden's Paean (its barrier on an unafflicted target is not modelled)
 
         // Tank LB3
         [199]   = [TargetStatus(196, 8f)],    // Last Bastion
@@ -308,7 +314,7 @@ internal static unsafe class JobActions
         [45] = [Combo(Gauge(WarBeast, 10), Status(2677, 30f))],   // Storm's Eye (+ Surging Tempest)
         [52] = [Gauge(WarBeast, 50), Status(1897, 30f)],          // Infuriate (+ Nascent Chaos)
         [16462] = [Combo(Status(2677, 30f), Gauge(WarBeast, 20))],  // Mythril Tempest → Surging Tempest + 20 Beast
-        [7389]  = [Status(1177, 15f, 3), Status(2624, 30f)],  // Inner Release (3 stk) + Primal Rend Ready
+        [7389]  = [Status(1177, 15f, 3), Status(2624, 30f), Status(2663, 15f)],  // Inner Release (3 stk) + Primal Rend Ready + Inner Strength
         [25753] = [Status(3834, 20f)],         // Primal Rend → Primal Ruination Ready
         // mitigation:
         [43]    = [Status(409, 10f)],          // Holmgang
@@ -750,6 +756,22 @@ internal static unsafe class JobActions
         foreach (var effect in effects) effect.Apply(ctx);
     }
 
+    // Only the cleanse the action makes, for a copy of the world that holds the statuses but
+    // didn't see the rest of the press.
+    public static void ApplyDispel(SimCharacter caster, uint actionId, ulong targetId)
+        => ApplyOnly<DispelEffect>(caster, actionId, targetId);
+
+    // Only the provoke, for the copy of the world whose enemies run the fight.
+    public static void ApplyProvoke(SimCharacter caster, uint actionId, ulong targetId)
+        => ApplyOnly<ProvokeEffect>(caster, actionId, targetId);
+
+    private static void ApplyOnly<T>(SimCharacter caster, uint actionId, ulong targetId) where T : IActionEffect
+    {
+        if (!Actions.TryGetValue(actionId, out var effects)) return;
+        var ctx = new ActionContext(actionId, targetId, caster, System.Random.Shared);
+        foreach (var effect in effects.OfType<T>()) effect.Apply(ctx);
+    }
+
     public static void ApplyAutoAttack(SimCharacter caster, uint actionId, ulong targetId, System.Random rng)
         => ApplyJobEffects(AutoAttacks, caster, actionId, targetId, rng);
 
@@ -763,14 +785,13 @@ internal static unsafe class JobActions
         foreach (var effect in effects) effect.Apply(ctx);
     }
 
-    // Consumes one stack of every status the given action clears — `AddStatus(id, 0, -1)`
-    // decrements a stacking buff (Requiescat, Meikyo…) and despawns a plain proc (Stacks 0
-    // → 0 → removed), so both cases fall out of one call.
+    // Consumes one stack of every status the given action clears: a stacking buff (Requiescat,
+    // Meikyo…) loses one, a plain proc ends.
     public static void ClearStatuses(SimPlayer player, uint actionId)
     {
         foreach (var (statusId, predicates) in StatusClearedOnAction)
             foreach (var predicate in predicates)
-                if (predicate.Matches(actionId)) { player.AddStatus(statusId, 0f, -1); break; }
+                if (predicate.Matches(actionId)) { player.RemoveStatus(statusId, stacks: 1); break; }
     }
 
     // (job, Action-sheet PrimaryCostType) → the gauge(s) an action spends; PrimaryCostValue is
@@ -822,10 +843,11 @@ internal static unsafe class JobActions
 
     private static IActionEffect Gauge(ResourceGauge gauge, int amount) => new GaugeEffect(gauge, amount);
     private static IActionEffect SetGauge(ResourceGauge gauge, int value) => new SetGaugeEffect(gauge, value);
-    private static IActionEffect Status(ushort statusId, float duration, int stacks = 0) => new StatusEffect(statusId, duration, stacks);
-    private static IActionEffect TargetStatus(ushort statusId, float duration, int stacks = 0) => new TargetStatusEffect(statusId, duration, stacks);
+    private static IActionEffect Status(ushort statusId, float duration, ushort? statusParam = null) => new StatusEffect(statusId, duration, statusParam);
+    private static IActionEffect TargetStatus(ushort statusId, float duration, ushort? statusParam = null) => new TargetStatusEffect(statusId, duration, statusParam);
     private static IActionEffect PartyStatus(ushort statusId, float duration, float radius) => new PartyStatusEffect(statusId, duration, radius);
-    private static IActionEffect EnemyStatus(ushort statusId, float duration, int stacks = 0) => new EnemyStatusEffect(statusId, duration, stacks);
+    private static IActionEffect EnemyStatus(ushort statusId, float duration, ushort? statusParam = null) => new EnemyStatusEffect(statusId, duration, statusParam);
+    private static IActionEffect Dispel() => new DispelEffect();
     private static IActionEffect Combo(params IActionEffect[] inner) => new ComboEffect(inner);
     private static IActionEffect Random(float chance, params IActionEffect[] inner) => new RandomEffect(chance, inner);
     private static IActionEffect Unlocks(uint actionId, params IActionEffect[] inner) => new UnlocksEffect(actionId, inner);

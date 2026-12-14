@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Numerics;
 using AnoMech.Core.Game;
 using AnoMech.Core.Map;
+using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 
 namespace AnoMech.Scenarios.Uwu;
@@ -29,7 +30,7 @@ public sealed class UwuZone : IZone
 
     public void Run(SimWorld world)
     {
-        world.EnforceArenaBoundary(UwuConstants.Geometry.ArenaRadius);
+        world.EnforceArenaBoundary(new CircleArena(UwuConstants.Geometry.ArenaRadius));
         world.StopNpcKnockbacksAt(UwuConstants.Geometry.NpcKnockbackStopRadius);
     }
 

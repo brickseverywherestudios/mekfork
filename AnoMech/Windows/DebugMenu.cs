@@ -5,7 +5,6 @@ using AnoMech.Core.Map;
 using AnoMech.Core.Native.Implementations;
 using AnoMech.Core.SimObjects;
 using AnoMech.Core.Native.Implementations.Interop;
-using AnoMech.Scenarios;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Hooking;
 using Dalamud.Plugin.Services;
@@ -35,7 +34,6 @@ internal sealed unsafe class DebugMenu
     private readonly ActorControlDebug actorControlDebug = new();
     private readonly LockReplayDebug lockReplayDebug = new();
     private readonly PacketCaptureDebug packetCaptureDebug = new();
-    private readonly PreloadActionTmbTap preloadActionTmbTap = new();
 
     public DebugMenu(Plugin plugin)
     {
@@ -52,7 +50,6 @@ internal sealed unsafe class DebugMenu
         recastTimesHook?.Dispose();
         positionLogActionEffectHook?.Disable();
         positionLogActionEffectHook?.Dispose();
-        preloadActionTmbTap.Dispose();
         packetCaptureDebug.Dispose();
     }
 
@@ -828,7 +825,8 @@ internal sealed unsafe class DebugMenu
             if (chara == null) { Plugin.Log.Warning($"Status: target {who} is not a tracked sim character"); return; }
         }
 
-        chara.AddStatus((ushort)statusId, duration, stacks, overrideStacks: true);
+        chara.RemoveStatus((ushort)statusId);
+        chara.AddStatus((ushort)statusId, duration, (ushort)stacks);
         Plugin.Log.Info($"Status: applied {statusId} (duration {(duration == 0f ? "default" : duration.ToString(CultureInfo.InvariantCulture))}, stacks {stacks}) on {who}");
     }
 

@@ -2,8 +2,8 @@ using System.Linq;
 using System.Numerics;
 using AnoMech.Core.Map;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
-using AnoMech.Scenarios;
 
 namespace AnoMech.Core.Game;
 
@@ -31,6 +31,8 @@ public sealed class InstanceSession
     // False once the native zone went away without a Leave.
     public bool IsLoaded => Natives.Zone.IsActive;
 
+    public bool IsReady => Natives.Zone.IsReady(mapEffects: Zone.DutyInitData.MapEffectSnapshot.Count > 0);
+
     private InstanceSession(SimWorld world, IZone zone, Vector3 playerSpawnLocal, SessionMode mode)
     {
         this.world = world;
@@ -54,14 +56,14 @@ public sealed class InstanceSession
         if (!Natives.Zone.IsActive) // defensive check, should always be true
         {
             AddRsData(init); // need to be done before Enter
-            if (!Natives.Zone.Enter(zone.TerritoryId, init.EntranceBarrier.Position))
+            if (!Natives.Zone.Enter(zone.TerritoryId, init.PlayerSpawn))
             {
                 refusal = "the zone was not entered (see the log)";
                 return null;
             }
         }
         world.Map.Enter(zone.TerritoryId);
-        var session = new InstanceSession(world, zone, init.EntranceBarrier.Position - zone.Origin, mode);
+        var session = new InstanceSession(world, zone, init.PlayerSpawn - zone.Origin, mode);
         // Before any action mutates it, so Exit can restore it.
         Natives.UserActions.OnSessionStart();
         world.ScenarioOrigin = zone.Origin;
