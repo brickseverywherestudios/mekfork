@@ -1,9 +1,11 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using AnoMech.Multiplayer;
 using static AnoMech.Scenarios.Ucob.UcobConstants;
@@ -32,8 +34,6 @@ public sealed class UcobP5ExaflaresScenario : IMultiplayerReplayable
     public object SettingsOverrides => settingsWindow.Overrides;
     private readonly UcobP5ExaflaresSettingsWindow settingsWindow = new();
 
-    private const float DespawnAfterLastHit = 4f;
-
     private UcobP5ExaflaresState state = null!;
 
     // Polled by the multiplayer host; null until Run has rolled the pattern.
@@ -53,11 +53,9 @@ public sealed class UcobP5ExaflaresScenario : IMultiplayerReplayable
             ((IScenarioAi<UcobP5ExaflaresState>)AiStrats[idx]).Run(state, world);
 
         world.Events.Add(0f, SpawnBahamut);
-        world.Events.Add(0.5f, () => bahamut?.AddStatusParam(StatusId.LohsDaih, LohsDaihTransformation));
         world.Events.Add(UcobP5ExaflaresState.BossCastAt,
             () => bahamut?.Cast(Actions.Exaflare));
         foreach (var line in state.Lines) LaunchLine(line);
-        world.Events.Add(state.LastHitAt + DespawnAfterLastHit, () => bahamut?.Despawn());
         
         if (!solo)
         {
@@ -79,7 +77,9 @@ public sealed class UcobP5ExaflaresScenario : IMultiplayerReplayable
             Targetable: true,
             EnemyList: EnemyListMode.Always,
             Visibility: SpawnVisibility.Visible,
-            Placement: new Placement(Vector3.Zero, 0f)));
+            Placement: new Placement(Vector3.Zero, MathF.PI),
+            LayoutId: BNpcLayoutId.BahamutPrime,
+            Statuses: [new SpawnStatus(StatusId.LohsDaih, (ushort)LohsDaihTransformation)]));
     }
 
     private void AutoAttackMainTank(byte variation)

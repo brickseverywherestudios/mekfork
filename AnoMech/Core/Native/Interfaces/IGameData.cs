@@ -1,6 +1,8 @@
 namespace AnoMech.Core.Native.Interfaces;
 
 // Excel sheets and game files. Rows are our own records, not Lumina's: tests have no game files.
+// A new column of a sheet that already has a row record goes on that record, not on a new
+// per-column method here.
 public interface IGameData
 {
     ActionRow? Action(uint actionId);
@@ -10,6 +12,7 @@ public interface IGameData
     ModelCharaRow? ModelChara(uint modelCharaId);
     ModelSkeletonRow? ModelSkeleton(uint skeletonId);
     StatusRow? Status(ushort statusId);
+    TransformationRow? Transformation(uint transformationId);
     TerritoryTypeRow? TerritoryType(uint territoryId);
     ContentFinderConditionRow? ContentFinderCondition(uint contentFinderConditionId);
     bool ClassJobCategoryIncludes(uint classJobCategoryId, byte classJob);

@@ -5,15 +5,16 @@ using System.Numerics;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Scenarios;
+using AnoMech.Core.Scenarios.Rolls;
 using AnoMech.Core.SimObjects;
 using AnoMech.Multiplayer;
 using static AnoMech.Scenarios.Fru.FruConstants;
-using static AnoMech.Scenarios.Fru.P2DiamondDust.FruP2DiamondDustState;
 using Actions = AnoMech.Scenarios.Fru.FruActions;
 
 namespace AnoMech.Scenarios.Fru.P2DiamondDust;
 
-public sealed class FruP2DiamondDustScenario : IMultiplayerReplayable
+public sealed class FruP2DiamondDustScenario : IScenario<FruP2DiamondDustRolls>, IMultiplayerReplayable
 {
     public string Name => "Diamond Dust";
     public IPhase Phase => FruZone.P2;
@@ -23,9 +24,17 @@ public sealed class FruP2DiamondDustScenario : IMultiplayerReplayable
 
     public IReadOnlyList<IScenarioAi> AiStrats => [new FruP2DiamondDustAi(), new FruP2DiamondDustJpAi()];
 
-    public void DrawSettings() => settingsWindow.Draw();
-    public object SettingsOverrides => settingsWindow.Overrides;
-    private readonly FruP2DiamondDustSettingsWindow settingsWindow = new();
+    public static float HolyAt(int wave) => 31.7f + wave * (4.7f / 3f);
+    public const int HolyWaves = 4;
+    public const float PuddleShowsAfterHoly = 0.9f;
+    public const float PuddleFadesAfterShowing = 10.86f;
+    public static float PuddleFadesAt(int wave) => HolyAt(wave) + PuddleShowsAfterHoly + PuddleFadesAfterShowing;
+    public const float IceStart = 40.17f;
+    public const float IceEnd = 52.45f;
+
+    // Octants clockwise from north.
+    public static Vector3 Point(float octant, float radius)
+        => new(MathF.Sin(octant * MathF.PI / 4) * radius, 0, -MathF.Cos(octant * MathF.PI / 4) * radius);
 
     // UNVERIFIED: no pull has anyone in a live puddle. Retail players are still within 6y of one
     // up to 1.23s after it shows, unhurt, so it arms no sooner than that.
@@ -33,20 +42,20 @@ public sealed class FruP2DiamondDustScenario : IMultiplayerReplayable
     private const float PuddleLastsAfterShowing = 14.1f;
 
     private SimWorld world = null!;
-    private FruP2DiamondDustState state = null!;
+    private Rolls<FruP2DiamondDustRolls> rolls = null!;
     // Polled by the multiplayer host; null until Run has rolled.
-    private FruP2DiamondDustState? lastState;
+    private Rolls<FruP2DiamondDustRolls>? lastRolls;
     private SimEnemy? usurper, mirror;
     private readonly FruHolyPuddles puddles = new();
 
-    public void Run(SimWorld worldParam, int? selectedAi)
+    public void Run(SimWorld worldParam, Rolls<FruP2DiamondDustRolls> rollsParam, int? selectedAi)
     {
         world = worldParam;
-        state = new FruP2DiamondDustState(world.Rng, settingsWindow.Overrides);
-        lastState = state;
+        rolls = rollsParam;
+        lastRolls = rolls;
         puddles.Clear();
         if (selectedAi is { } idx && idx < AiStrats.Count)
-            ((IScenarioAi<FruP2DiamondDustState>)AiStrats[idx]).Run(state, world);
+            ((IScenarioAi<Rolls<FruP2DiamondDustRolls>>)AiStrats[idx]).Run(rolls, world);
 
         world.Events.Add(0f, SpawnActors);
         world.Events.Add(0.6f, () => usurper?.SetModelState(4));
@@ -61,8 +70,8 @@ public sealed class FruP2DiamondDustScenario : IMultiplayerReplayable
         world.Events.Add(11.15f, () => world.Map.AddEffect(MapEffect.DiamondDustEnd, MapEffect.DiamondDust));
         world.Events.Add(14.65f, () => DropIcicles(0));
         world.Events.Add(14.78f, () => mirror?.TurnTo(MathF.PI));
-        world.Events.Add(14.95f, () => mirror?.VoiceLine(state.Axe ? VoiceLineId.AxeKick : VoiceLineId.ScytheKick));
-        world.Events.Add(14.95f, () => mirror?.Cast(state.Axe ? Actions.AxeKick : Actions.ScytheKick));
+        world.Events.Add(14.95f, () => mirror?.VoiceLine(rolls.Kick.VoiceLine));
+        world.Events.Add(14.95f, () => mirror?.Cast(rolls.Kick.Action));
         world.Events.Add(15.13f, () => usurper?.SetTargetable(false));
         world.Events.Add(15.13f, MarkFrigidStones);
         world.Events.Add(15.22f, () => usurper?.PlayActionTimeline(TimelineId.UsurperHide));
@@ -71,9 +80,9 @@ public sealed class FruP2DiamondDustScenario : IMultiplayerReplayable
         world.Events.Add(21.7f, HouseOfLight);
         world.Events.Add(22.33f, () => mirror?.SetModeAttributeFlags(0xFC));
         world.Events.Add(22.7f, () => DropIcicles(2));
-        world.Events.Add(23.3f, FrigidStones);
-        world.Events.Add(24.48f, () => DashStart(mirror, state.MirrorPosition));
-        world.Events.Add(25.15f, () => DashArrive(mirror, state.MirrorPosition));
+        world.Events.Add(23.3f, DropFrigidStones);
+        world.Events.Add(24.48f, () => DashStart(mirror, rolls.MirrorPosition));
+        world.Events.Add(25.15f, () => DashArrive(mirror, rolls.MirrorPosition));
         world.Events.Add(25.33f, () => usurper?.SetPosition(new Placement(Vector3.Zero, 0f)));
         world.Events.Add(25.46f, () => usurper?.PlayActionTimeline(ActionTimelineId.WarpEnd));
         world.Events.Add(25.6f, () => mirror?.Face(Vector3.Zero));
@@ -90,7 +99,7 @@ public sealed class FruP2DiamondDustScenario : IMultiplayerReplayable
             world.Events.Add(PuddleFadesAt(w), () => puddles.Fade(w));
             world.Events.Add(showsAt + PuddleLastsAfterShowing, () => puddles.Remove(w));
         }
-        world.Events.Add(32.75f, () => usurper?.SetPosition(new Placement(state.GazePosition, 0f).Face(Vector3.Zero)));
+        world.Events.Add(32.75f, () => usurper?.SetPosition(new Placement(rolls.GazePosition, 0f).Face(Vector3.Zero)));
         world.Events.Add(32.87f, () => usurper?.PlayActionTimeline(ActionTimelineId.WarpEnd));
         world.Events.Add(34.9f, TurnUsurperToLightAndMirrorToIce);
         world.Events.Add(40.05f, () => usurper?.CastFromHelper(Actions.ShiningArmor));
@@ -99,11 +108,11 @@ public sealed class FruP2DiamondDustScenario : IMultiplayerReplayable
         world.Events.Add(IceStart, FreezeTheFloor);
         world.Events.Add(42.9f, () => mirror?.SetModeAttributeFlags(0xF3));
         world.Events.Add(43f, () => usurper?.PlayActionTimeline(TimelineId.UsurperHide));
-        world.Events.Add(43f, () => mirror?.VoiceLine(state.Stillness ? VoiceLineId.TwinStillness : VoiceLineId.TwinSilence));
-        world.Events.Add(43f, () => mirror?.Cast(state.Stillness ? Actions.TwinStillnessFirst : Actions.TwinSilenceFirst));
+        world.Events.Add(43f, () => mirror?.VoiceLine(rolls.Twin.VoiceLine));
+        world.Events.Add(43f, () => mirror?.Cast(rolls.Twin.First));
         world.Events.Add(47.28f, () => mirror?.SetModelState(5));
         world.Events.Add(48.57f, () => mirror?.SetModeAttributeFlags(0xF0));
-        world.Events.Add(48.65f, () => mirror?.Cast(state.Stillness ? Actions.TwinStillnessSecond : Actions.TwinSilenceSecond));
+        world.Events.Add(48.65f, () => mirror?.Cast(rolls.Twin.Second));
         world.Events.Add(49.54f, () => mirror?.SetModelState(0));
         world.Events.Add(51.62f, () => mirror?.SetVisibleInEnemyList(false));
         world.Events.Add(51.74f, () => mirror?.PlayActionTimeline(TimelineId.MirrorHide));
@@ -143,13 +152,13 @@ public sealed class FruP2DiamondDustScenario : IMultiplayerReplayable
     private void MarkFrigidStones()
     {
         foreach (var role in Enum.GetValues<PartyRole>())
-            if (state.Marked(role) && world.Party.Get(role) is { } member && member.IsAlive())
+            if (rolls.FrigidStones.Contains(role) && world.Party.Get(role) is { } member && member.IsAlive())
                 member.AttachLockonVfx(LockonId.FrigidStone);
     }
 
     private void DropIcicles(int wave)
     {
-        foreach (var position in state.Icicles(wave))
+        foreach (var position in rolls.Icicles(wave))
             usurper?.CastFromHelper(Actions.IcicleImpact, position, at: new Placement(position, 0f).Face(Vector3.Zero));
     }
 
@@ -161,10 +170,10 @@ public sealed class FruP2DiamondDustScenario : IMultiplayerReplayable
             usurper?.CastFromHelper(Actions.HouseOfLightDiamondDust, at: new Placement(Vector3.Zero, 0f).Face(bait.Position));
     }
 
-    private void FrigidStones()
+    private void DropFrigidStones()
     {
         foreach (var role in Enum.GetValues<PartyRole>())
-            if (state.Marked(role) && world.Party.Get(role) is { } target && target.IsAlive())
+            if (rolls.FrigidStones.Contains(role) && world.Party.Get(role) is { } target && target.IsAlive())
                 usurper?.CastFromHelper(Actions.FrigidStone, target.Position, at: new Placement(target.Position, 0f));
     }
 
@@ -210,7 +219,7 @@ public sealed class FruP2DiamondDustScenario : IMultiplayerReplayable
     // From the first icicle wave's spots.
     private void SinboundHoly(int wave)
     {
-        var reflectionSpots = state.Icicles(0).ToList();
+        var reflectionSpots = rolls.Icicles(0).ToList();
         for (var i = 0; i < Healers.Length; i++)
         {
             if (world.Party.Get(Healers[i]) is not { } healer || !healer.IsAlive()) continue;
@@ -223,11 +232,11 @@ public sealed class FruP2DiamondDustScenario : IMultiplayerReplayable
     private void TurnUsurperToLightAndMirrorToIce()
     {
         mirror?.ActorControl.Transform(MirrorIceBNpcState);
-        mirror?.AddStatusParam(TransfigurationStatus, MirrorIceTransformation);
+        mirror?.AddStatus(TransfigurationStatus, statusParam: MirrorIceTransformation);
         if (usurper is { } boss) world.Map.DirectorUpdate(0x80000027U, 0x4U, 0x2U, UsurperBattleTalk, boss.EntityId);
         usurper?.SetModeAttributeFlags(0xFC);
         usurper?.ActorControl.Transform(UsurperLightBNpcState);
-        usurper?.AddStatusParam(TransfigurationStatus, UsurperLightTransformation);
+        usurper?.AddStatus(TransfigurationStatus, statusParam: UsurperLightTransformation);
     }
 
     // The player slides on their own, by Thin Ice's param; the strat slides the bots.
@@ -235,7 +244,7 @@ public sealed class FruP2DiamondDustScenario : IMultiplayerReplayable
     {
         world.Map.AddEffect(MapEffect.FreezeFloor, MapEffect.P2Platform);
         foreach (var member in world.Party.ActiveMembers())
-            member.AddStatusParam(StatusId.ThinIce, ThinIceSlideParam, IceEnd - IceStart);
+            member.AddStatus(StatusId.ThinIce, IceEnd - IceStart, statusParam: ThinIceSlideParam);
     }
 
     public void OnActionResolved(ActionResolved resolved) => LeaveStarWhereFrigidStoneLanded(resolved);
@@ -246,16 +255,31 @@ public sealed class FruP2DiamondDustScenario : IMultiplayerReplayable
     }
 
     public MpMessage? BuildReplayStateMessage()
-        => lastState is { } s
-            ? new FruP2DiamondDustAiReplayStateMessage(s.FirstIcicle, s.SupportsMarked, s.Axe, s.MirrorOctant, s.Stillness, s.GazeOctant)
+        => lastRolls is { } r
+            ? new FruP2DiamondDustAiReplayStateMessage(r.FirstIcicle.Index(), r.FrigidStones == RoleGroup.Supports, r.Kick == DiamondDustKick.Axe,
+                                                       r.Mirror.Index(), r.Twin == DiamondDustTwin.Stillness, r.Gaze.Index())
             : null;
 
     public object? StartReplay(MpMessage message, int aiIndex, PartyRole myRole, SimWorld replayWorld)
     {
         if (message is not FruP2DiamondDustAiReplayStateMessage msg || aiIndex < 0 || aiIndex >= AiStrats.Count) return null;
-        if (FruP2DiamondDustState.FromNetworkReplay(msg.FirstIcicle, msg.SupportsMarked, msg.Axe, msg.MirrorOctant, msg.Stillness, msg.GazeOctant)
-            is not { } shadowState) return null;
-        ((IScenarioAi<FruP2DiamondDustState>)AiStrats[aiIndex]).Run(shadowState, replayWorld);
-        return shadowState;
+        if (FromNetworkReplay(msg, myRole) is not { } shadowRolls) return null;
+        ((IScenarioAi<Rolls<FruP2DiamondDustRolls>>)AiStrats[aiIndex]).Run(shadowRolls, replayWorld);
+        return shadowRolls;
+    }
+
+    // A peer's copy of the host's rolls: every roll pinned to what the host drew. Null if the
+    // message doesn't describe a possible run.
+    private static Rolls<FruP2DiamondDustRolls>? FromNetworkReplay(FruP2DiamondDustAiReplayStateMessage msg, PartyRole myRole)
+    {
+        if (msg.FirstIcicle is < 0 or > 3 || msg.MirrorOctant is < 0 or > 7 || msg.GazeOctant is < 0 or > 7) return null;
+        var pins = new RollPins();
+        pins.Pin(FruP2DiamondDustRolls.Kick, msg.Axe ? DiamondDustKick.Axe : DiamondDustKick.Scythe);
+        pins.Pin(FruP2DiamondDustRolls.Twin, msg.Stillness ? DiamondDustTwin.Stillness : DiamondDustTwin.Silence);
+        pins.Pin(FruP2DiamondDustRolls.FrigidStones, msg.SupportsMarked ? RoleGroup.Supports : RoleGroup.Dps);
+        pins.Pin(FruP2DiamondDustRolls.FirstIcicle, Direction.All[msg.FirstIcicle]);
+        pins.Pin(FruP2DiamondDustRolls.Mirror, Direction.All[msg.MirrorOctant]);
+        pins.Pin(FruP2DiamondDustRolls.Gaze, Direction.All[msg.GazeOctant]);
+        return RollsDefinition<FruP2DiamondDustRolls>.Draw(Rng.Detached, pins, myRole);
     }
 }

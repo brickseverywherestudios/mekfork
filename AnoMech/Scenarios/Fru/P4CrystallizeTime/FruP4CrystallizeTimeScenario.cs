@@ -7,6 +7,7 @@ using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using AnoMech.Multiplayer;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
@@ -49,7 +50,7 @@ public sealed class FruP4CrystallizeTimeScenario : IMultiplayerReplayable
     private static readonly uint[] FragmentSurvives =
     [
         ActionId.CrystallizeTimeOracle, ActionId.Maelstrom, ActionId.TidalLightFirst, ActionId.TidalLightRest, ActionId.Quietus,
-        ActionId.HallowedWingsKnockback,
+        ActionId.HallowedWingsKnockback, ActionId.EdgeOfOblivion,
     ];
 
     private SimWorld world = null!;

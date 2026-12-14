@@ -7,6 +7,7 @@ using FFXIVClientStructs.FFXIV.Client.Game.Character;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 
 namespace AnoMech.Core.SimObjects;
@@ -75,9 +76,11 @@ public record struct EnemySpawnConfig(
     IReadOnlyList<SpawnStatus>? Statuses = null,
     byte ModelState = 0,
     // ModelScale row; retail sends 0 for most BNpcs.
-    byte ModelScale = 0);
+    byte ModelScale = 0,
+    // What SetAnimationState sets, already in place at spawn: 4 bits per slot.
+    byte AnimationState = 0);
 
-public readonly record struct SpawnStatus(ushort StatusId, ushort Param = 0);
+public readonly record struct SpawnStatus(ushort StatusId, ushort StatusParam = 0);
 
 // The weapons, gear and customize bytes retail's spawn packet carries. The client builds human and
 // demihuman models from these parts; a demihuman spawned without them draws nothing.
@@ -114,7 +117,7 @@ public sealed class SimEnemy : SimNpc
 
     public uint BNpcBaseId { get; }
 
-    public EnemySpawnConfig SpawnConfig { get; internal set; }
+    public EnemySpawnConfig SpawnConfig { get; }
 
 
     // Live via GameObject::GetName() so engine-driven renames propagate (the Name[] buffer is
@@ -151,18 +154,20 @@ public sealed class SimEnemy : SimNpc
 
     // The engine's own NpcSpawn handler creates the actor and enables its draw, as for a real
     // server spawn.
-    private SimEnemy(IBattleCharaProxy proxy, uint bNpcBaseId, string displayName, EnemyListMode enemyListMode, SimWorld world)
+    private SimEnemy(IBattleCharaProxy proxy, EnemySpawnConfig config, string displayName, SimWorld world)
         : base(proxy, world.Coordinates,
             self => new SimulatedMotion(() => self.Proxy, world.Coordinates, self.ActorControl, ObstacleField.Empty, BossTurnSpeed, npc: true))
     {
         motion = (SimulatedMotion)Motion;
-        BNpcBaseId = bNpcBaseId;
+        SpawnConfig = config;
+        BNpcBaseId = config.BNpcBaseId;
         DisplayName = displayName;
-        EnemyListMode = enemyListMode;
+        EnemyListMode = config.EnemyList;
         actions = new EnemyActionHandler(this, Casting, world);
         events = world.Events;
         this.world = world;
         SimEvents = world.SimEvents;
+        foreach (var status in config.Statuses ?? []) AddStatusFromSpawn(status.StatusId, status.StatusParam);
     }
 
     // Spawns the BattleChara through the engine's own NpcSpawn handler (see
@@ -181,11 +186,7 @@ public sealed class SimEnemy : SimNpc
         if (Natives.BattleCharas.SpawnBattleNpcFromPacket(config, world.Coordinates.ToGlobal(config.Placement), out var entityId) is not { } chara)
             return null;
         var displayName = Natives.Data.BNpcName(config.NameId) ?? $"BNpc {config.BNpcBaseId:X}";
-        var enemy = new SimEnemy(chara, config.BNpcBaseId, displayName, config.EnemyList, world)
-        {
-            SpawnConfig = config,
-        };
-        foreach (var status in config.Statuses ?? []) enemy.AdoptSpawnStatus(status.StatusId, status.Param);
+        var enemy = new SimEnemy(chara, config, displayName, world);
         enemy.BeginPacketSpawn(entityId, config.Placement);
         return enemy;
     }
@@ -233,15 +234,25 @@ public sealed class SimEnemy : SimNpc
         manualInEnemyList = inEnemyList;
     }
 
+    // Nothing reads it on its own: a cast aims at it only when the scenario passes it.
+    public SimCharacter? Target { get; private set; }
+
+    private bool provokable;
+    private bool followsTarget = true;
+    private float followSpeed = 6f;
+
     /// <summary>
     /// Sets the target of this <see cref="SimEnemy"/>.
     /// </summary>
-    /// <remarks>For now, this is purely visual and does not contain any logic relating to auto-attacks or similar.</remarks>
+    /// <remarks>A provokable enemy (<see cref="SetProvokable"/>) changes it again when a tank provokes it.</remarks>
     /// <param name="target">The <see cref="SimCharacter.GameObjectId"/> will be retrieved and used as the TargetId. If <see langword="null"/>, then the target is cleared.</param>
     /// <param name="follow">If <paramref name="target"/> is valid, this will determine if the <see cref="SimEnemy"/> should now follow <paramref name="target"/> or not.</param>
     /// <param name="speed">If <paramref name="target"/> is valid and <paramref name="follow"/> is <see langword="true"/>, this will be the speed that the <see cref="SimEnemy"/> will follow the <paramref name="target"/></param>
     public void SetTarget(SimCharacter? target, bool follow = true, float speed = 6f)
     {
+        Target = target;
+        followsTarget = follow;
+        followSpeed = speed;
         if (target == null)
         {
             ActorControl.ClearTarget();
@@ -252,13 +263,19 @@ public sealed class SimEnemy : SimNpc
 
             if (follow)
             {
-                Follow(target);
+                Follow(target, speed);
             }
         }
     }
 
-    // AnimLock (8) is the mode the client holds an actor in while an action animation plays.
-    public void SetMode(CharacterModes mode, byte param = 0) => ActorControl.SetMode(mode, param);
+    // Off by default: the scenario picks every target itself.
+    public void SetProvokable(bool provokable) => this.provokable = provokable;
+
+    // The provoker takes the target, followed as the last SetTarget asked.
+    internal void Provoke(SimCharacter by)
+    {
+        if (provokable && !Dead && by != Target) SetTarget(by, followsTarget, followSpeed);
+    }
 
     private void TickPacketSpawnCheckpoints()
     {
@@ -316,8 +333,9 @@ public sealed class SimEnemy : SimNpc
     // False during the async model-load window where DrawObject is still null.
     private bool IsEngineVisible() => Proxy?.IsDrawObjectVisible ?? false;
 
-    // A purely visual cast: just the action's bar and animation, hitting no one. For an action that
-    // has effects or needs more configuration, define an EnemyAction and use the overload taking it.
+    // A purely visual cast: the action's bar and animation, listing whoever its area catches with
+    // nothing done to them. For an action that has effects or needs more configuration, define an
+    // EnemyAction and use the overload taking it.
     public void Cast(uint actionId, CastTarget target = default, float animationLock = 0.6f, byte animationVariation = 0) =>
         actions.Start(new EnemyAction(actionId) { Cast = new() { AnimationLock = animationLock } }, target, animationVariation);
 
@@ -326,17 +344,29 @@ public sealed class SimEnemy : SimNpc
     public void Cast(EnemyAction action, CastTarget target = default, byte animationVariation = 0) =>
         actions.Start(action, target, animationVariation);
 
-    // The BNpcName row its pooled helpers are shown under where retail follows a form it took rather
-    // than its spawn name (TOP's Omega-M in its Omega-F form); null = its spawn NameId.
-    public uint? HelperName { get; set; }
+    // The BNpcName row its pooled helpers and its battle talk are shown under: that of the form it is in
+    // (a Transfiguration status's Transformation row), else its spawn NameId. A form an ActionEffect
+    // gave counts from its impact, when it shows, not from the ActionEffect.
+    internal uint FormName =>
+        ActiveStatuses
+            .Where(s => !s.Hidden && Natives.Data.Status(s.StatusId) is { Transfiguration: true })
+            .Select(s => Natives.Data.Transformation(s.StatusParam)?.BNpcName ?? 0)
+            .FirstOrDefault(name => name != 0, SpawnConfig.NameId);
 
-    // The action cast by one of the zone's pooled helpers acting for this enemy, standing at `at`
-    // (this enemy's placement by default). A dead or despawned enemy still casts, unlinked.
-    public void CastFromHelper(EnemyAction action, CastTarget target = default, Placement? at = null, byte animationVariation = 0) =>
-        world.CastFromHelper(this, action, target, at ?? this.Placement(), animationVariation);
+    // The action cast by one of the zone's pooled helpers acting for this enemy, standing at `at`:
+    // by default on the originator, else this enemy's placement. The originator is the player the
+    // action comes out of (EnemyActionContext.Originator, Targets.ExceptOriginator). A dead or
+    // despawned enemy still casts, unlinked.
+    public void CastFromHelper(EnemyAction action, CastTarget target = default, Placement? at = null, byte animationVariation = 0,
+        SimCharacter? originator = null) =>
+        world.CastFromHelper(this, action, target.From(originator), at ?? originator?.Placement() ?? this.Placement(), animationVariation);
 
     public void CastFromHelper(uint actionId, CastTarget target = default, Placement? at = null, float animationLock = 0.6f) =>
         CastFromHelper(new EnemyAction(actionId) { Cast = new() { AnimationLock = animationLock } }, target, at);
+
+    // A line (InstanceContentTextData textId) this enemy says.
+    public void BattleTalk(uint textId, uint durationMs) =>
+        world.Map.BattleTalk(FormName, textId, durationMs, EntityId);
 
     // Interrupts the cast still on its bar: neither its effect nor its mechanics go out.
     public void CancelCast(CastCancelReason reason)
@@ -366,15 +396,19 @@ public sealed class SimEnemy : SimNpc
     }
 
     // Only for DefeatCasterEffect. The enemy dies by its own action (a self-destruct): it goes
-    // down as the action lands and plays its death animation once the action's lock ends.
+    // down as the action lands, but other actions still hit it and it stays in the enemy list until
+    // its death animation, once the action's lock ends.
     internal void DefeatByOwnAction(EnemyAction action)
     {
         if (Dead) return;
         actions.CancelCast(CastCancelReason.Cancelled);
-        MarkDead();
+        StopMoving();
         ActorControl.SetMode(CharacterModes.Dead, 2);
         var animationDelay = action.Cast.AnimationLock;
-        events.Add(animationDelay, PlayDeath);
+        events.Add(animationDelay, () =>
+        {
+            if (MarkDead()) PlayDeath();
+        });
         ScheduleCorpse(animationDelay, DefaultCorpseFadeDelay);
     }
 

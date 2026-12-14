@@ -12,6 +12,7 @@ using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Geometry;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Map;
+using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using AnoMech.Network;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
@@ -44,7 +45,7 @@ public sealed partial class MultiplayerManager : IDisposable
     private PeerNatives? peerNatives;
     private PacketReplay? replay;
 
-    // Host: this run's params, pinned at the enter (its seed seated the party), the peers yet to
+    // Host: this run's params, pinned at the enter, the peers yet to
     // enter, and how long its stage has stood.
     private RunScenarioParams? hostRunParams;
     private int? hostSeed;
@@ -59,7 +60,7 @@ public sealed partial class MultiplayerManager : IDisposable
     private bool peerRunStarted;
     // From our run's start until it is up, nothing more is taken from the host: the host set its
     // own run up before sending any of it, and its packets need that setup here too (the run's
-    // strings and files, its preloads).
+    // strings and files).
     private bool peerRunStartPending;
     private RunScenarioParams? peerRunParams;
     // The host's packets that came before our entry completed.

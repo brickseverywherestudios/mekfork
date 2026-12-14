@@ -1,5 +1,6 @@
 using System.Numerics;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Scenarios;
 using AnoMech.Scenarios;
 using AnoMech.Scenarios.Uwu.UltimateSuppression;
 using static AnoMech.Core.Game.Party.PartyRole;
@@ -228,6 +229,10 @@ public class UltimateSuppressionScenarioTests
             })
             .ShouldKill(ActionId.SuperCyclone2, PerRole.All);
 
+    // Tops up what the tank already holds: removing it first would set off a Super Cyclone.
     private static void GiveMainTankThermalLow(ScenarioProbe p, int stacks)
-        => p.Member(MainTank)!.AddStatus(StatusId.ThermalLow, stacks: stacks, overrideStacks: true);
+    {
+        var tank = p.Member(MainTank)!;
+        tank.AddStatus(StatusId.ThermalLow, statusParam: (ushort)(stacks - (tank.FindStatus(StatusId.ThermalLow)?.Stacks ?? 0)));
+    }
 }

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Numerics;
 using AnoMech.Core.Game;
 using AnoMech.Core.Map;
+using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 
 namespace AnoMech.Scenarios.Ucob;
@@ -12,7 +13,7 @@ public sealed class UcobZone : IZone
     public static readonly Phase P5 = new(Instance, "P5", 32, 499,
         init: world =>
         {
-            world.EnforceArenaBoundary(UcobConstants.Geometry.P5ArenaRadius);
+            world.EnforceArenaBoundary(new CircleArena(UcobConstants.Geometry.P5ArenaRadius));
             world.Events.Add(ArenaBeatAt, () => Instance.p5Arena?.PlayBeat(4, 0x8));
         });
 

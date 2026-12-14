@@ -6,6 +6,7 @@ using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using AnoMech.Multiplayer;
 using static AnoMech.Scenarios.Fru.FruConstants;
@@ -50,8 +51,9 @@ public sealed class FruP3UltimateRelativityScenario : IMultiplayerReplayable
 
         world.Events.Add(0f, SpawnOracle);
         world.Events.Add(0.87f, StopTime);
+        world.Events.Add(0.87f, () => OracleBattleTalk(0xC));
         world.Events.Add(1f, () => oracle?.Cast(Actions.UltimateRelativity));
-        world.Events.Add(5.9f, OracleBattleTalk);
+        world.Events.Add(5.9f, () => OracleBattleTalk(0xD));
         world.Events.Add(AssignAt, AssignDebuffs);
         world.Events.Add(AssignAt, SpawnHourglasses);
         world.Events.Add(15f, TetherHourglasses);
@@ -84,9 +86,9 @@ public sealed class FruP3UltimateRelativityScenario : IMultiplayerReplayable
         world.Map.AddEffect(MapEffect.FreezeFloor, MapEffect.OracleStage);
     }
 
-    private void OracleBattleTalk()
+    private void OracleBattleTalk(uint line)
     {
-        if (oracle is { } boss) world.Map.DirectorUpdate(0x80000027U, 0xDU, 0x2U, BNpcNameId.Oracle, boss.EntityId);
+        if (oracle is { } boss) world.Map.DirectorUpdate(0x80000027U, line, 0x2U, BNpcNameId.Oracle, boss.EntityId);
     }
 
     private void SpawnOracle()
@@ -181,7 +183,7 @@ public sealed class FruP3UltimateRelativityScenario : IMultiplayerReplayable
         {
             if (Wave(clock) != wave) continue;
             var param = state.Clockwise(clock) ? HourglassClockwiseParam : HourglassCounterclockwiseParam;
-            hourglasses[clock]?.AddStatusParam(StatusId.HourglassRotation, param, 4f);
+            hourglasses[clock]?.AddStatus(StatusId.HourglassRotation, 4f, statusParam: param);
             hourglasses[clock]?.Cast(ActionId.SinboundMeltdownCast, animationLock: 0.2f);
         }
         SetHourglasses(MapEffect.RelativityHourglassEmptying, clock => Wave(clock) == wave);
@@ -241,7 +243,7 @@ public sealed class FruP3UltimateRelativityScenario : IMultiplayerReplayable
             if (!state.Shadoweye(role))
                 CastOn(state.DarkWater(role) ? Actions.DarkWater : Actions.DarkEruption, role);
             else if (world.Party.Get(role) is { } holder && holder.IsAlive())
-                oracle?.CastFromHelper(Actions.Shadoweye, at: holder.Placement());
+                oracle?.CastFromHelper(Actions.Shadoweye, originator: holder);
         }
     }
 

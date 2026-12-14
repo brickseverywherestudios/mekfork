@@ -6,6 +6,8 @@ using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Geometry;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Map;
+using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using static AnoMech.Scenarios.Uwu.UwuConstants;
 using static AnoMech.Scenarios.Uwu.UwuUtils;
@@ -85,7 +87,7 @@ public sealed class UwuP3TitanGaolsScenario : IScenario
         world.Events.Add(5.60f, LandOnEdge);
         world.Events.Add(5.67f, Geocrush);
         world.Events.Add(5.67f, () => UwuZone.Instance.TitanArena?.PlayBeat(1, 0x2));
-        world.Events.Add(9.70f, () => world.EnforceArenaBoundary(FirstShrinkRadius, ShrunkenFloorDeath));
+        world.Events.Add(9.70f, () => world.EnforceArenaBoundary(new CircleArena(FirstShrinkRadius), ShrunkenFloorDeath));
         world.Events.Add(11.02f, () => TitanTargetable(true));
         world.Events.Add(11.05f, () => titan?.Cast(ActionId.BoulderTitan, animationLock: 2.1f));
 
@@ -118,6 +120,7 @@ public sealed class UwuP3TitanGaolsScenario : IScenario
         world.Events.Add(39.09f, AutoAttackMainTank);
         world.Events.Add(39.09f, FollowMainTank);
         world.Events.Add(42.10f, AutoAttackMainTank);
+        world.Events.Add(44.12f, () => titan?.BattleTalk(BattleTalkId.AllMyFury, 4000));
         world.Events.Add(45.00f, FailUnlessTitanAwakened);
     }
 
@@ -126,7 +129,7 @@ public sealed class UwuP3TitanGaolsScenario : IScenario
     {
         if (resolved.Action.ActionId is not (ActionId.Burst or ActionId.Freefire)) return;
         foreach (var gaol in resolved.NpcHits.Where(npc => npc.BNpcBaseId == BNpcBaseId.GraniteGaol))
-            world.Events.Add(resolved.Action.Timing.DamageDelay, () => BreakGaol(gaol));
+            world.Events.Add(resolved.Action.Timing.ImpactDelay, () => BreakGaol(gaol));
     }
 
     public void Tick(float delta, float elapsed)
@@ -348,7 +351,7 @@ public sealed class UwuP3TitanGaolsScenario : IScenario
             ? Facing(titan.Position, target.Position)
             : FacingCentre(titan.Position);
         titan.SetPosition(new Placement(titan.Position, rotation));
-        titan.Cast(ActionId.LandslideTitanNormal, animationLock: 2.1f);
+        titan.Cast(Actions.LandslideTitanNormal);
     }
 
     private static Vector2 Flat(Vector3 p) => new(p.X, p.Z);
