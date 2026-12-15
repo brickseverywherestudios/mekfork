@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Numerics;
 using AnoMech.Core;
@@ -247,8 +248,12 @@ internal sealed class PeerNatives
 
 // An actor's native as this client's own sim reaches it on a peer (see PeerSeat). Reads always go
 // through: the sim reads what its client shows.
-internal sealed class PeerProxy(IBattleCharaProxy inner, PeerSeat seat, Action<PeerProxy, ushort, ushort, float> statusGained) : IBattleCharaProxy
+// clockSeconds: a monotonic clock, for tests; the Stopwatch otherwise.
+internal sealed class PeerProxy(IBattleCharaProxy inner, PeerSeat seat, Action<PeerProxy, ushort, ushort, float> statusGained,
+                                Func<double>? clockSeconds = null) : IBattleCharaProxy
 {
+    private readonly Func<double> clock = clockSeconds ?? (() => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency);
+
     private const int StatusSlots = 60;
     private const uint GainEffectCategory = 0x14;
     private const uint LoseEffectCategory = 0x15;
@@ -342,6 +347,8 @@ internal sealed class PeerProxy(IBattleCharaProxy inner, PeerSeat seat, Action<P
     private StatusSlot[] hostStatuses = new StatusSlot[StatusSlots];
     private StatusSlot[] ownStatuses = new StatusSlot[StatusSlots];
     private byte hostShield;
+    // When hostStatuses arrived: their timers are as of then.
+    private double hostStatusesAt;
 
     // From our own sim: only what our presses put on the actor, since every status the run puts
     // on it is on the host's copy.
@@ -356,6 +363,7 @@ internal sealed class PeerProxy(IBattleCharaProxy inner, PeerSeat seat, Action<P
     public void ApplyHostStatuses(IReadOnlyList<StatusSlot> statuses, uint health, uint mana, byte shield)
     {
         hostStatuses = Fill(statuses);
+        hostStatusesAt = clock();
         hostShield = shield;
         WriteStatuses(health, mana, shield);
     }
@@ -364,9 +372,11 @@ internal sealed class PeerProxy(IBattleCharaProxy inner, PeerSeat seat, Action<P
     // the host shows it too; a status our press reports to the host (mitigation, Sprint) is shown
     // from there, as the server's answer to the press, so the host's damage checks and every
     // client agree on it.
+    // The host's timers are rewritten as they stand now, not as they arrived: the client has been
+    // counting them down since, and a rewrite at the arrival values would set them back.
     private void WriteStatuses(uint health, uint mana, byte shield)
     {
-        var combined = hostStatuses.ToArray();
+        var combined = HostStatusesNow();
         for (var i = 0; i < ownStatuses.Length; i++)
         {
             var own = ownStatuses[i];
@@ -377,6 +387,18 @@ internal sealed class PeerProxy(IBattleCharaProxy inner, PeerSeat seat, Action<P
         }
         inner.ReceiveStatusList(combined, health, mana, shield);
     }
+
+    // A timer of 0 is a status without one, and stays 0. One that has run out since is left for the
+    // host's list that drops it, just above 0 so it doesn't read as untimed.
+    private StatusSlot[] HostStatusesNow()
+    {
+        var elapsed = (float)Math.Max(0, clock() - hostStatusesAt);
+        return hostStatuses.Select(s => s.StatusId == 0 || s.RemainingTime <= 0 ? s
+                                        : s with { RemainingTime = Math.Max(s.RemainingTime - elapsed, MinRemaining) })
+                           .ToArray();
+    }
+
+    private const float MinRemaining = 0.01f;
 
     private static StatusSlot[] Fill(IReadOnlyList<StatusSlot> statuses)
     {
